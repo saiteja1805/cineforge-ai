@@ -206,7 +206,7 @@ def _shot_direction(scene: dict, shot_index: int, shot_count: int, characters: l
             "background changes continue in the periphery."
         )
     elif shot_index > 1 and explicit_close:
-        name = "character gesture medium close-up"
+        name = "character reaction medium close-up"
         image = (
             "SHOT OVERRIDE — GESTURE CLOSE-UP: Frame the character from chest-up, "
             "including the specifically scripted hand gesture and facial reaction. "
