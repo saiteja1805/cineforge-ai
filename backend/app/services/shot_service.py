@@ -74,10 +74,13 @@ def _character_presence(scene: dict, characters: list[dict]) -> dict:
     referenced = _find_character_ids(all_text, characters)
     return {
         "visible_character_ids": visible,
-        "speaking_character_ids": speaking,
+        # Dialogue is still attached to scenes, not timed to individual shots.
+        # Keep shot-level speakers empty until dialogue-to-shot allocation exists.
+        "speaking_character_ids": [],
+        "scene_speaking_character_ids": speaking,
         "referenced_character_ids": referenced,
-        # Backwards-compatible field: characters visibly present OR speaking.
-        "character_ids": list(dict.fromkeys(visible + speaking)),
+        # Backwards-compatible field now reflects only characters visible in frame.
+        "character_ids": visible,
     }
 
 
@@ -110,8 +113,8 @@ def _shot_direction(scene: dict, shot_index: int, shot_count: int) -> dict:
     if rear_view:
         name = "rear-view environmental composition"
         image = ("SHOT COMPOSITION: Keep the camera behind the character. Preserve the "
-                 "back-facing silhouette, gaze direction and environment; never invent "
-                 "a frontal face view.")
+                 "back-facing silhouette, gaze direction and environment; do not invent "
+                 "a frontal facial close-up.")
         video = ("SHOT ACTION: Track from behind without rotating the character toward "
                  "camera. Maintain the established screen direction and let the environment "
                  "move naturally.")
@@ -149,7 +152,7 @@ def _shot_direction(scene: dict, shot_index: int, shot_count: int) -> dict:
     elif shot_index > 1 and has_character_action:
         name = "character reaction medium close-up"
         image = ("SHOT COMPOSITION: Cut closer to the visible character's scripted reaction "
-                 "or gesture. Use a medium close-up; do not invent a new prop or change "
+                 "or gesture. Use a medium close-up; do not add a new prop or change "
                  "wardrobe, position, or emotional state.")
         video = ("SHOT ACTION: Emphasise the stated reaction or gesture with controlled "
                  "micro-expression and body movement. Maintain eyeline and screen direction.")
@@ -215,6 +218,7 @@ def build_shot_breakdown(project: dict, screenplay: dict) -> dict:
                 "shot_framing": direction["name"],
                 "narration": scene.get("narration", ""),
                 "dialogues": scene.get("dialogues") or [],
+                "dialogue_scope": "scene-level; not yet allocated to this shot",
                 "image_prompt": " ".join(
                     part for part in (base_image_prompt, direction["image"]) if part
                 ),
