@@ -147,15 +147,15 @@ def validate_director_plan(plan: dict, screenplay: dict, expected_duration: int,
             if re.search(r"\b(clutching|holding|gripping|touching|picking\s+up|lifting|handling|manipulating)\s+(the\s+)?(phone\s+)?(severed\s+|disconnected\s+)?cord\b", shot_text):
                 errors.append(f"Shot {index} confuses the disconnected cord with the receiver.")
             # Ignore negated connection statements; only flag affirmative reconnection.
-            connection_terms = r"\\b(attached|connected|plugged\\s+in|reconnected)\\b"
+            connection_terms = r"\b(attached|connected|plugged\s+in|reconnected)\b"
             for connection_match in re.finditer(connection_terms, shot_text):
                 left = shot_text[max(0, connection_match.start() - 55):connection_match.start()]
                 context = shot_text[max(0, connection_match.start() - 55):min(len(shot_text), connection_match.end() + 35)]
                 negated = bool(re.search(
-                    r"\\b(not|never|no|cannot|can't|must not|should not|without)\\b[^.!?;]{0,45}$",
+                    r"\b(not|never|no|cannot|can't|must not|should not|without)\b[^.!?;]{0,45}$",
                     left,
                 ))
-                if not negated and re.search(r"\\b(cord|wire|cable)\\b", context):
+                if not negated and re.search(r"\b(cord|wire|cable)\b", context):
                     errors.append(f"Shot {index} reconnects the established severed/disconnected cord.")
                     break
         if re.search(r"\btara\b", shot_text) and re.search(r"\b(dissolv|disintegrat|vanish|fade)\w*\b", shot_text) and "tara" not in visible:
