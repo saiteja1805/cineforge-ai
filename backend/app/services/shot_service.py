@@ -110,7 +110,7 @@ def _shot_direction(scene: dict, shot_index: int, shot_count: int, characters: l
     transformation = any(term in combined for term in (
         "dissolv", "fade", "particles", "silhouette", "transition"
     )) or bool(re.search(
-        r"\\b(is|begins|starts|continues)\\s+(to\\s+)?(transforming|dissolving|fading)\\b",
+        r"\b(is|begins|starts|continues)\s+(to\s+)?(transforming|dissolving|fading)\b",
         combined
     ))
     visible_ids = _find_character_ids(visual + " " + actions, characters)
