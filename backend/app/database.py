@@ -1,4 +1,3 @@
-
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
@@ -11,11 +10,9 @@ DATABASE_PATH = STORAGE_DIR / "cineforge.db"
 @contextmanager
 def get_connection():
     STORAGE_DIR.mkdir(parents=True, exist_ok=True)
-
     connection = sqlite3.connect(DATABASE_PATH)
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
-
     try:
         yield connection
         connection.commit()
@@ -28,7 +25,6 @@ def get_connection():
 
 def initialize_database():
     with get_connection() as connection:
-
         connection.execute("""
             CREATE TABLE IF NOT EXISTS projects (
                 id TEXT PRIMARY KEY,
@@ -42,43 +38,31 @@ def initialize_database():
                 updated_at TEXT NOT NULL
             )
         """)
-
         connection.execute("""
             CREATE TABLE IF NOT EXISTS production_plans (
                 project_id TEXT PRIMARY KEY,
                 plan_json TEXT NOT NULL,
                 created_at TEXT NOT NULL,
-                FOREIGN KEY (project_id)
-                    REFERENCES projects(id)
-                    ON DELETE CASCADE
+                FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
             )
         """)
-
         connection.execute("""
             CREATE TABLE IF NOT EXISTS screenplays (
                 project_id TEXT PRIMARY KEY,
                 screenplay_json TEXT NOT NULL,
                 model_name TEXT NOT NULL,
                 created_at TEXT NOT NULL,
-                FOREIGN KEY (project_id)
-                    REFERENCES projects(id)
-                    ON DELETE CASCADE
+                FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
             )
         """)
-        
-        
         connection.execute("""
             CREATE TABLE IF NOT EXISTS character_bibles (
                 project_id TEXT PRIMARY KEY,
                 bible_json TEXT NOT NULL,
                 created_at TEXT NOT NULL,
-                FOREIGN KEY (project_id)
-                    REFERENCES projects(id)
-                    ON DELETE CASCADE
+                FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
             )
         """)
-        
-        
         connection.execute("""
             CREATE TABLE IF NOT EXISTS visual_assets (
                 id TEXT PRIMARY KEY,
@@ -91,10 +75,14 @@ def initialize_database():
                 provider TEXT NOT NULL DEFAULT 'manual',
                 status TEXT NOT NULL DEFAULT 'pending',
                 created_at TEXT NOT NULL,
-                FOREIGN KEY (project_id)
-                    REFERENCES projects(id)
-                    ON DELETE CASCADE
+                FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
             )
         """)
-
-
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS shot_breakdowns (
+                project_id TEXT PRIMARY KEY,
+                breakdown_json TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+            )
+        """)
