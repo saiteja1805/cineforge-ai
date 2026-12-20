@@ -163,7 +163,7 @@ def validate_director_plan(plan: dict, screenplay: dict, expected_duration: int,
         # Ignore explicit prohibitions such as "do not turn toward camera"; only
         # reject affirmative instructions that actually break the rear-view lock.
         affirmative_rear_text = re.sub(
-            r"\\b(?:do not|don't|never|must not|no)\\b[^.!?;]{0,100}",
+            r"\b(?:do not|don't|never|must not|no)\b[^.!?;]{0,100}",
             "",
             rear_view_text,
         )
