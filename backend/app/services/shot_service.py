@@ -84,7 +84,7 @@ def _character_presence(scene: dict, characters: list[dict]) -> dict:
     }
 
 
-def _shot_direction(scene: dict, shot_index: int, shot_count: int) -> dict:
+def _shot_direction(scene: dict, shot_index: int, shot_count: int, characters: list[dict]) -> dict:
     """Build deliberate, distinct coverage from scene semantics and camera intent."""
     visual = str(scene.get("visual_description", "") or "")
     actions = str(scene.get("character_actions", "") or "")
@@ -110,12 +110,8 @@ def _shot_direction(scene: dict, shot_index: int, shot_count: int) -> dict:
     transformation = any(term in combined for term in (
         "dissolv", "transform", "fade", "particles", "silhouette", "transition"
     ))
-    multiple_characters = len(_find_character_ids(
-        visual + " " + actions, scene.get("_characters", [])
-    )) > 1
-    has_two_named_characters = bool(re.search(r"\b(neil)\b", visual, re.I)) and bool(
-        re.search(r"\b(tara)\b", visual, re.I)
-    )
+    visible_ids = _find_character_ids(visual + " " + actions, characters)
+    has_two_named_characters = len(visible_ids) >= 2
     action_words = r"\b(looks|turns|flinches|reaches|lifts|holds|clutches|smiles|speaks|cries|weeps|sobs|opens|presses|leans|stands|walks|brings|closes|lowers)\b"
     has_character_action = bool(re.search(action_words, actions, re.I))
     has_environment = bool(re.search(
@@ -301,7 +297,7 @@ def build_shot_breakdown(project: dict, screenplay: dict) -> dict:
         dialogue_allocations = _allocate_dialogues(scene, shot_windows)
 
         for shot_index, shot_duration in enumerate(durations, start=1):
-            direction = _shot_direction(scene, shot_index, len(durations))
+            direction = _shot_direction(scene, shot_index, len(durations), characters)
             base_image_prompt = str(scene.get("image_prompt", "") or "").strip()
             base_video_prompt = str(scene.get("video_prompt", "") or "").strip()
             shots.append({
@@ -324,6 +320,11 @@ def build_shot_breakdown(project: dict, screenplay: dict) -> dict:
                 "narration": scene.get("narration", ""),
                 "dialogues": dialogue_allocations[shot_index - 1],
                 "dialogue_segments": dialogue_allocations[shot_index - 1],
+                "speaking_character_ids": list(dict.fromkeys(
+                    _character_slug(segment["speaker"])
+                    for segment in dialogue_allocations[shot_index - 1]
+                    if segment.get("speaker")
+                )),
                 "dialogue_scope": "shot-level estimated allocation; verify against generated audio",
                 "scene_dialogue_count": len(scene.get("dialogues") or []),
                 "image_prompt": " ".join(
