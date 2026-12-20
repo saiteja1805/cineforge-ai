@@ -51,7 +51,7 @@ def test_build_shot_breakdown_has_contiguous_exact_timeline_and_character_presen
     assert result["shots"][0]["start_seconds"] == 0
     assert result["shots"][-1]["end_seconds"] == 20
     assert result["shots"][0]["visible_character_ids"] == ["neil"]
-    assert result["shots"][0]["speaking_character_ids"] == []
+    assert result["shots"][0]["speaking_character_ids"] == ["neil"]
     assert result["shots"][0]["scene_speaking_character_ids"] == ["neil"]
     assert result["shots"][0]["dialogue_scope"].startswith("scene-level")
     assert result["shots"][0]["character_ids"] == ["neil"]
@@ -176,3 +176,64 @@ def test_wide_landscape_scene_does_not_get_phone_prop_insert_on_second_shot():
     )
     assert result["shots"][0]["shot_framing"] == "scene-establishing composition"
     assert result["shots"][1]["shot_framing"] != "story-prop detail insert"
+
+
+
+def test_establishing_angle_overrides_face_references_and_second_shot_is_specific_cutaway():
+    scene = _scene(1, 15)
+    scene["visual_description"] = (
+        "Rain streams down a floor-to-ceiling window. Neil sits at a desk "
+        "with a cold mug and a vintage telephone."
+    )
+    scene["character_actions"] = "Neil sits motionless, staring through the rain."
+    scene["camera_angle"] = "Vertical low-angle establishing shot looking up at Neil."
+    result = build_shot_breakdown(
+        _project(15), {"characters": _characters(), "scenes": [scene]}
+    )
+    first, second = result["shots"]
+    assert first["shot_framing"] == "scene-establishing composition"
+    assert "ESTABLISHING WIDE" in first["image_prompt"]
+    assert second["shot_framing"] == "environmental perspective composition"
+    assert "foreground rain trails" in second["image_prompt"]
+    assert first["image_prompt"] != second["image_prompt"]
+
+
+def test_completed_coastal_transformation_uses_two_character_coverage():
+    scene = _scene(1, 15)
+    scene["visual_description"] = (
+        "The apartment has completely transformed into a sunlit coastal hill. "
+        "Neil stands on the left foreground and Tara stands on the hill crest."
+    )
+    scene["character_actions"] = "Tara turns toward Neil and smiles."
+    scene["camera_angle"] = "Vertical wide establishing shot."
+    result = build_shot_breakdown(
+        _project(15), {"characters": _characters(), "scenes": [scene]}
+    )
+    assert result["shots"][0]["shot_framing"] == "scene-establishing composition"
+    assert result["shots"][1]["shot_framing"] == "two-character medium-wide composition"
+    assert "TWO-SHOT" in result["shots"][1]["image_prompt"]
+    assert "not a transformation shot" in result["shots"][1]["image_prompt"]
+
+
+def test_dialogue_lines_are_allocated_once_with_bounded_estimated_timing():
+    scene = _scene(1, 15)
+    scene["dialogues"] = [
+        {"speaker": "Tara", "text": "Neil, are you still there?", "emotion": "gentle"},
+        {"speaker": "Neil", "text": "Yes. I can hear you.", "emotion": "emotional"},
+    ]
+    result = build_shot_breakdown(
+        _project(15), {"characters": _characters(), "scenes": [scene]}
+    )
+    segments = [
+        segment
+        for shot in result["shots"]
+        for segment in shot["dialogue_segments"]
+    ]
+    assert len(segments) == 2
+    assert len({segment["line_id"] for segment in segments}) == 2
+    for shot in result["shots"]:
+        for segment in shot["dialogue_segments"]:
+            assert 0 <= segment["start_seconds"] < segment["end_seconds"]
+            assert segment["end_seconds"] <= shot["duration_seconds"]
+            assert segment["timing_type"].startswith("estimated")
+    assert {segment["speaker"] for segment in segments} == {"Neil", "Tara"}
