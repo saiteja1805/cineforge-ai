@@ -24,6 +24,20 @@ def generate_director_plan(project: dict, screenplay: dict) -> dict:
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         raise DirectorProviderError("GEMINI_API_KEY is not configured; deterministic fallback is required.")
+    model_name = os.getenv("GEMINI_MODEL", "gemini-helium").strip()
+    thinking_level = os.getenv("GEMINI_THINKING_LEVEL", "high").strip().lower()
+    allowed_thinking_levels = {"minimal", "low", "medium", "high", "xhigh"}
+    if thinking_level not in allowed_thinking_levels:
+        raise DirectorProviderError(
+            f"Invalid GEMINI_THINKING_LEVEL: {thinking_level}. "
+            f"Choose one of: {', '.join(sorted(allowed_thinking_levels))}."
+        )
+
+    logger.info(
+        "Director model selected: %s (thinking_level=%s)",
+        model_name,
+        thinking_level,
+    )
     client = genai.Client(api_key=api_key)
     prompt = f"""
 You are a supervising animation film director and shot designer. Return a complete JSON shot plan matching the supplied schema.
@@ -54,14 +68,13 @@ DIRECTOR REQUIREMENTS:
 - Sound and music are scene-scoped; do not duplicate them as independent shot events.
 Return JSON only.
 """
-    selected_model = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
-    logger.info("Director model selected: %s", selected_model)
-    last_error = None
+        last_error = None
     for attempt in range(MAX_ATTEMPTS):
         try:
             response = client.interactions.create(
-                model=selected_model,
+                model=model_name,
                 input=prompt,
+                generation_config={"thinking_level": thinking_level},
                 response_format={"type": "text", "mime_type": "application/json", "schema": DirectorPlan.model_json_schema()},
             )
             if not response or not response.output_text:
