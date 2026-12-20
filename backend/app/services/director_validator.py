@@ -147,8 +147,9 @@ def validate_director_plan(plan: dict, screenplay: dict, expected_duration: int,
             handling_patterns = (
                 r"\b(?:clutches?|clutching|holds?|holding|grips?|gripping|touches?|touching|"
                 r"picks?\s+up|picking\s+up|lifts?|lifting|handles?|handling|manipulates?|manipulating|"
-                r"pulls?|pulling|tugs?|tugging|wraps?|wrapping)\b[^.!?;]{0,45}\b(?:cord|wire|cable)\b",
-                r"\b(?:cord|wire|cable)\b[^.!?;]{0,35}\b(?:is\s+)?(?:held|gripped|touched|picked\s+up|lifted|handled|pulled|tugged|wrapped)\b",
+                r"pulls?|pulling|tugs?|tugging|wraps?|wrapping)\b(?:\s+\w+){0,2}\s+(?:the\s+)?"
+                r"(?:(?:severed|disconnected|unplugged)\s+)?(?:phone\s+)?(?:cord|wire|cable)\b",
+                r"\b(?:cord|wire|cable)\b[^.!?;]{0,25}\b(?:is\s+)?(?:held|gripped|touched|picked\s+up|lifted|handled|pulled|tugged|wrapped)\b",
             )
             for pattern in handling_patterns:
                 for handling_match in re.finditer(pattern, shot_text):
