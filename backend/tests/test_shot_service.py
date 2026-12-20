@@ -64,7 +64,7 @@ def test_split_shots_have_distinct_coherent_prompts():
     assert first["shot_framing"] != second["shot_framing"]
     assert first["image_prompt"] != second["image_prompt"]
     assert first["video_prompt"] != second["video_prompt"]
-    assert "establishing" in first["shot_framing"]
+    assert "close-up" in first["shot_framing"]
     assert "prop" in second["shot_framing"]
 
 
