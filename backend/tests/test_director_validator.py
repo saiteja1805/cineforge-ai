@@ -197,3 +197,23 @@ def test_allows_handset_while_severed_cord_remains_untouched():
     shot["action"] = "Neil holds the receiver while the severed cord remains detached and untouched on the desk."
     shot["image_prompt"] = "Neil holds the handset; the severed unplugged cord rests separately on the desk."
     assert validate_director_plan({"shots": [shot]}, screenplay, 4) == []
+
+
+
+def test_allows_negated_cord_connection_language():
+    screenplay = _screenplay()
+    screenplay["scenes"][0]["visual_description"] = "A severed telephone cord lies unplugged on the desk."
+    shot = _shot()
+    shot["action"] = "The cord remains disconnected and is not attached to the telephone."
+    shot["image_prompt"] = "Show the severed cord, never reconnect it or plug it in."
+    errors = validate_director_plan({"shots": [shot]}, screenplay, 4)
+    assert not any("reconnects the established" in error for error in errors)
+
+
+def test_rejects_affirmative_cord_reconnection_despite_other_negation():
+    screenplay = _screenplay()
+    screenplay["scenes"][0]["visual_description"] = "A severed telephone cord lies unplugged on the desk."
+    shot = _shot()
+    shot["action"] = "The cord is not handled. It is connected to the phone again."
+    errors = validate_director_plan({"shots": [shot]}, screenplay, 4)
+    assert any("reconnects the established" in error for error in errors)
