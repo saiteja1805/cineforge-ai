@@ -4,3 +4,5 @@ pydantic
 pydantic-settings
 google-genai
 python-dotenv
+python-multipart
+pillow

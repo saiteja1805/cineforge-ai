@@ -9,3 +9,5 @@ storage/*.sqlite3
 node_modules/
 dist/
 *.mp4
+.env
+storage/generated/

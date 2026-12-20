@@ -65,3 +65,36 @@ def initialize_database():
                     ON DELETE CASCADE
             )
         """)
+        
+        
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS character_bibles (
+                project_id TEXT PRIMARY KEY,
+                bible_json TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (project_id)
+                    REFERENCES projects(id)
+                    ON DELETE CASCADE
+            )
+        """)
+        
+        
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS visual_assets (
+                id TEXT PRIMARY KEY,
+                project_id TEXT NOT NULL,
+                character_id TEXT,
+                asset_type TEXT NOT NULL,
+                asset_name TEXT NOT NULL,
+                file_path TEXT,
+                prompt TEXT,
+                provider TEXT NOT NULL DEFAULT 'manual',
+                status TEXT NOT NULL DEFAULT 'pending',
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (project_id)
+                    REFERENCES projects(id)
+                    ON DELETE CASCADE
+            )
+        """)
+
+
