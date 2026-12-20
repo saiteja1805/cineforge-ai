@@ -68,7 +68,7 @@ DIRECTOR REQUIREMENTS:
 - Sound and music are scene-scoped; do not duplicate them as independent shot events.
 Return JSON only.
 """
-        last_error = None
+    last_error = None
     for attempt in range(MAX_ATTEMPTS):
         try:
             response = client.interactions.create(
