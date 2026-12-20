@@ -133,8 +133,8 @@ def _shot_direction(scene: dict, shot_index: int, shot_count: int, characters: l
         image = (
             "SHOT OVERRIDE — REAR THREE-QUARTER / BACK VIEW: Camera remains behind "
             "the character. Show the back-facing silhouette, shoulders and the "
-            "environment in the direction of the character's gaze. Do not invent "
-            "a frontal facial close-up or rotate the character toward camera."
+            "environment in the direction of the character's gaze. "
+            "do not invent a frontal facial close-up or rotate the character toward camera."
         )
         video = (
             "MOTION: Preserve the rear camera axis and screen direction. Move forward "
@@ -207,7 +207,7 @@ def _shot_direction(scene: dict, shot_index: int, shot_count: int, characters: l
             f"SHOT OVERRIDE — TWO-SHOT: Use a distinct medium-wide side-angle composition "
             f"showing {character_pair} together, their distance and eyelines clearly readable. "
             "Keep the described location as context; this is a new angle, not a repeat "
-            "of the establishing view."
+            "of the establishing view and not a transformation shot."
         )
         video = (
             "MOTION: Hold both characters in the same spatial relationship. Animate "
