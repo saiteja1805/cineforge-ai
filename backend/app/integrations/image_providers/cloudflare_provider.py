@@ -13,14 +13,10 @@ from app.integrations.image_providers.base import (
 
 
 class CloudflareImageProvider(ImageProvider):
-    """Cloudflare Workers AI image provider.
-
-    FLUX.2 Klein accepts up to four reference images using multipart fields
-    named input_image_0 through input_image_3. Reference images are resized
-    to remain below the model's 512x512 input limit.
-    """
+    """Cloudflare Workers AI image provider with optional image references."""
 
     REFERENCE_MODEL = "@cf/black-forest-labs/flux-2-klein-9b"
+    supports_reference_images = True
 
     def __init__(self):
         self.account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
@@ -53,6 +49,24 @@ class CloudflareImageProvider(ImageProvider):
             image.save(buffer, format="JPEG", quality=90, optimize=True)
             return buffer.getvalue()
 
+    @staticmethod
+    def _extract_image(response: httpx.Response):
+        content_type = response.headers.get("content-type", "").lower()
+
+        if "application/json" in content_type:
+            payload = response.json()
+            image_base64 = payload.get("result", {}).get("image")
+            if not image_base64:
+                raise RuntimeError(
+                    f"Cloudflare response did not contain an image: {payload}"
+                )
+            return base64.b64decode(image_base64, validate=True)
+
+        if content_type.startswith("image/"):
+            return response.content
+
+        raise RuntimeError(f"Unexpected Cloudflare content type: {content_type}")
+
     def generate(
         self,
         prompt: str,
@@ -81,53 +95,55 @@ class CloudflareImageProvider(ImageProvider):
         elif aspect_ratio == "1:1":
             width, height = 1024, 1024
 
-        data = {
-            "prompt": prompt,
-            "width": str(width),
-            "height": str(height),
-        }
-        files = {}
-        opened_files = []
+        headers = {"Authorization": f"Bearer {self.api_token}"}
 
         try:
-            for index, reference_path in enumerate(reference_images):
-                image_bytes = self._prepare_reference(Path(reference_path))
-                files[f"input_image_{index}"] = (
-                    f"reference_{index}.jpg",
-                    image_bytes,
-                    "image/jpeg",
-                )
-
-            headers = {"Authorization": f"Bearer {self.api_token}"}
             with httpx.Client(timeout=self.timeout) as client:
-                response = client.post(
-                    self.url,
-                    headers=headers,
-                    data=data,
-                    files=files or None,
-                )
-                response.raise_for_status()
-
-            content_type = response.headers.get("content-type", "").lower()
-            if "application/json" in content_type:
-                payload = response.json()
-                image_base64 = payload.get("result", {}).get("image")
-                if not image_base64:
-                    raise RuntimeError(
-                        f"Cloudflare response did not contain an image: {payload}"
+                if reference_images:
+                    data = {
+                        "prompt": prompt,
+                        "width": str(width),
+                        "height": str(height),
+                    }
+                    files = {}
+                    for index, reference_path in enumerate(reference_images):
+                        files[f"input_image_{index}"] = (
+                            f"reference_{index}.jpg",
+                            self._prepare_reference(Path(reference_path)),
+                            "image/jpeg",
+                        )
+                    response = client.post(
+                        self.url, headers=headers, data=data, files=files
                     )
-                image_bytes = base64.b64decode(image_base64, validate=True)
-                mime_type = "image/png"
-            elif content_type.startswith("image/"):
-                image_bytes = response.content
-                mime_type = content_type.split(";")[0]
-            else:
-                raise RuntimeError(
-                    f"Unexpected Cloudflare content type: {content_type}"
-                )
+                else:
+                    # Preserve the existing JSON request for FLUX.1 schnell.
+                    response = client.post(
+                        self.url,
+                        headers={**headers, "Content-Type": "application/json"},
+                        json={"prompt": prompt, "steps": 8},
+                    )
+
+                response.raise_for_status()
+                image_bytes = self._extract_image(response)
 
             if not image_bytes:
                 raise RuntimeError("Cloudflare returned an empty image.")
+
+            # Verify actual image bytes and report the real format.
+            with Image.open(BytesIO(image_bytes)) as generated:
+                image_format = (generated.format or "").upper()
+                generated.verify()
+
+            mime_by_format = {
+                "PNG": "image/png",
+                "JPEG": "image/jpeg",
+                "WEBP": "image/webp",
+            }
+            mime_type = mime_by_format.get(image_format)
+            if mime_type is None:
+                raise RuntimeError(
+                    f"Unsupported image format returned by Cloudflare: {image_format}"
+                )
 
             output_path.write_bytes(image_bytes)
             return GeneratedImage(
