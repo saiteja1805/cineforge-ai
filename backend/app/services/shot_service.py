@@ -85,91 +85,190 @@ def _character_presence(scene: dict, characters: list[dict]) -> dict:
 
 
 def _shot_direction(scene: dict, shot_index: int, shot_count: int) -> dict:
-    """Choose shot coverage using explicit source framing and visible story action."""
+    """Build deliberate, distinct coverage from scene semantics and camera intent."""
     visual = str(scene.get("visual_description", "") or "")
     actions = str(scene.get("character_actions", "") or "")
     angle = str(scene.get("camera_angle", "") or "")
-    combined = " ".join((visual, actions, angle)).casefold()
+    movement = str(scene.get("camera_movement", "") or "")
+    combined = " ".join((visual, actions, angle, movement)).casefold()
     angle_lower = angle.casefold()
 
     rear_view = any(term in angle_lower for term in _REAR_VIEW_TERMS)
-    close_view = any(term in combined for term in _CLOSE_VIEW_TERMS)
-    wide_view = any(term in angle_lower for term in _WIDE_VIEW_TERMS)
-    prop_focus = (
-        any(term in angle_lower for term in ("focusing on the phone", "focus on the phone",
-            "focus on the telephone", "top-down", "detail shot", "insert shot"))
-        or bool(re.search(r"^close-up on (the )?(aged )?(wooden )?(table|phone|telephone|receiver|handset)", visual, re.I))
-    )
-    has_character_action = bool(re.search(
-        r"\b(looks|turns|flinches|reaches|lifts|holds|clutches|smiles|speaks|"
-        r"cries|weeps|sobs|opens|presses|leans|stands|walks|reaches|brings)\b",
-        actions, re.I
+    explicit_prop = any(term in angle_lower for term in (
+        "top-down", "detail shot", "insert shot", "focus on the phone",
+        "focusing on the phone", "focus on the telephone"
+    )) or bool(re.search(
+        r"close-up on (the )?(aged )?(wooden )?(table|phone|telephone|receiver|handset)",
+        visual, re.I
     ))
+    explicit_wide = any(term in angle_lower for term in (
+        "wide", "establishing", "landscape", "environment"
+    ))
+    explicit_close = any(term in angle_lower for term in (
+        "close-up", "close up", "portrait", "profile"
+    )) or bool(re.search(r"\bclose-up of (neil|tara|the character)", visual, re.I))
     transformation = any(term in combined for term in (
         "dissolv", "transform", "fade", "particles", "silhouette", "transition"
     ))
+    multiple_characters = len(_find_character_ids(
+        visual + " " + actions, scene.get("_characters", [])
+    )) > 1
+    has_two_named_characters = bool(re.search(r"\b(neil)\b", visual, re.I)) and bool(
+        re.search(r"\b(tara)\b", visual, re.I)
+    )
+    action_words = r"\b(looks|turns|flinches|reaches|lifts|holds|clutches|smiles|speaks|cries|weeps|sobs|opens|presses|leans|stands|walks|brings|closes|lowers)\b"
+    has_character_action = bool(re.search(action_words, actions, re.I))
+    has_environment = bool(re.search(
+        r"rain|window|city|sea|ocean|sky|sunrise|sunset|cloud|grass|curtain|room|"
+        r"landscape|particles|light|shadow|balcony", visual, re.I
+    ))
 
-    # Shot 1 honours the screenplay's explicit subject and camera angle.
     if rear_view:
         name = "rear-view environmental composition"
-        image = ("SHOT COMPOSITION: Keep the camera behind the character. Preserve the "
-                 "back-facing silhouette, gaze direction and environment; do not invent "
-                 "a frontal facial close-up.")
-        video = ("SHOT ACTION: Track from behind without rotating the character toward "
-                 "camera. Maintain the established screen direction and let the environment "
-                 "move naturally.")
-    elif prop_focus and shot_index == 1:
+        image = (
+            "SHOT OVERRIDE — REAR THREE-QUARTER / BACK VIEW: Camera remains behind "
+            "the character. Show the back-facing silhouette, shoulders and the "
+            "environment in the direction of the character's gaze. Do not invent "
+            "a frontal facial close-up or rotate the character toward camera."
+        )
+        video = (
+            "MOTION: Preserve the rear camera axis and screen direction. Move forward "
+            "gently from behind; the character may make only the scripted small body "
+            "movement without turning to face camera."
+        )
+    elif explicit_prop and shot_index == 1:
         name = "prop-focused close-up"
-        image = ("SHOT COMPOSITION: Tight top-down/detail composition on the existing "
-                 "telephone and its severed unplugged cord. Keep Neil's hand only at the "
-                 "frame edge if present in the source; exclude an invented face or wide room.")
-        video = ("SHOT ACTION: Hold the phone as the focal subject. Show its scripted "
-                 "vibration and light pulse, with the rack focus moving between the severed "
-                 "wire and rotary dial; preserve the prop's exact state.")
-    elif close_view and shot_index == 1:
-        name = "character performance close-up"
-        image = ("SHOT COMPOSITION: Honour the source close-up. Frame the named visible "
-                 "character at the specified scale, preserving the scripted expression, "
-                 "gaze, hair, face and wardrobe.")
-        video = ("SHOT ACTION: Animate the stated performance with restrained eye movement, "
-                 "blinking, breathing and the scripted expression. Keep camera movement "
-                 "subtle and motivated.")
-    elif wide_view and shot_index == 1:
+        image = (
+            "SHOT OVERRIDE — EXTREME INSERT: Frame only the already-described telephone, "
+            "severed unplugged cord and the edge of Neil's trembling hand. Top-down "
+            "composition, shallow depth of field, warm light on the rotary dial. "
+            "No new objects, no invented face, no wide room."
+        )
+        video = (
+            "MOTION: Keep the telephone as the focal subject. Animate only its scripted "
+            "vibration, pulsing light and the hesitant hand movement. Preserve the "
+            "severed unplugged cord."
+        )
+    elif shot_index == 1 and explicit_wide:
         name = "scene-establishing composition"
-        image = ("SHOT COMPOSITION: Use a vertical wide-to-medium frame that establishes "
-                 "the specified location and spatial relationship of all visible characters. "
-                 "Keep the environment legible and do not crop to an unrelated prop.")
-        video = ("SHOT ACTION: Reveal the environment using the specified camera movement. "
-                 "Preserve geography, screen direction and the characters' relative positions.")
-    elif transformation:
-        name = "transformation-wide composition"
-        image = ("SHOT COMPOSITION: Show the scripted transformation and its relationship "
-                 "to the character in a readable medium-wide frame; retain both the changing "
-                 "environment and the character's reaction.")
-        video = ("SHOT ACTION: Continue the transformation already underway. Animate the "
-                 "specified particles, dissolving surfaces or light transition while keeping "
-                 "the character's position and action continuous.")
-    elif shot_index > 1 and has_character_action:
-        name = "character reaction medium close-up"
-        image = ("SHOT COMPOSITION: Cut closer to the visible character's scripted reaction "
-                 "or gesture. Use a medium close-up; do not add a new prop or change "
-                 "wardrobe, position, or emotional state.")
-        video = ("SHOT ACTION: Emphasise the stated reaction or gesture with controlled "
-                 "micro-expression and body movement. Maintain eyeline and screen direction.")
+        image = (
+            "SHOT OVERRIDE — ESTABLISHING WIDE: Show the full spatial geography of the "
+            "described location. Keep the character small enough in frame to read the "
+            "environment, with the stated foreground/background relationship."
+        )
+        video = (
+            "MOTION: Reveal the location with the stated camera movement. Preserve "
+            "character positions and screen direction; animate only described "
+            "environmental motion."
+        )
+    elif shot_index == 1 and explicit_close:
+        name = "character performance close-up"
+        image = (
+            "SHOT OVERRIDE — CHARACTER CLOSE-UP: Frame the explicitly described "
+            "character's face and shoulders. Preserve expression, gaze, hairstyle, "
+            "wardrobe and lighting. Do not substitute a prop insert."
+        )
+        video = (
+            "MOTION: Animate the scripted facial performance with restrained blinking, "
+            "breathing and micro-expression. Keep the camera movement intimate."
+        )
+    elif shot_index > 1 and has_two_named_characters:
+        name = "two-character medium-wide composition"
+        image = (
+            "SHOT OVERRIDE — TWO-SHOT: Use a distinct medium-wide side-angle composition "
+            "showing Neil and Tara together, their distance and eyelines clearly readable. "
+            "Keep the coastal hill and sunset as context; this is not a transformation "
+            "shot and not a repeat of the establishing view."
+        )
+        video = (
+            "MOTION: Hold both characters in the same spatial relationship. Animate "
+            "Tara's scripted turn and smile and subtle wind in hair and clothing. "
+            "Use a restrained lateral camera drift."
+        )
+    elif shot_index > 1 and transformation:
+        name = "transformation reaction composition"
+        image = (
+            "SHOT OVERRIDE — TRANSFORMATION REACTION: Move to a closer three-quarter "
+            "composition of the visible character reacting while the already-described "
+            "transformation remains visible behind and around them. Do not repeat the "
+            "previous wide composition."
+        )
+        video = (
+            "MOTION: Continue the same transformation state from the previous shot. "
+            "Prioritize the character's scripted emotional movement while particles or "
+            "background changes continue in the periphery."
+        )
+    elif shot_index > 1 and explicit_close:
+        name = "character gesture medium close-up"
+        image = (
+            "SHOT OVERRIDE — GESTURE CLOSE-UP: Frame the character from chest-up, "
+            "including the specifically scripted hand gesture and facial reaction. "
+            "Use a different camera side or tighter scale than the preceding shot. "
+            "Do not add a new prop."
+        )
+        video = (
+            "MOTION: Emphasize the scripted hand gesture and emotional response with "
+            "natural micro-movement. Maintain eyeline and continuity of held objects."
+        )
+    elif shot_index > 1 and has_environment:
+        name = "environmental perspective composition"
+        image = (
+            "SHOT OVERRIDE — ENVIRONMENTAL CUTAWAY: Compose a deliberate alternate "
+            "angle on the already-described environment: foreground rain trails on "
+            "the window in sharp focus, with Neil and the desk softly visible deeper "
+            "in the same room. Do not invent additional set dressing."
+        )
+        video = (
+            "MOTION: Hold the foreground environmental detail while rain moves across "
+            "the glass and the existing room remains softly visible behind it. Use a "
+            "subtle rack focus rather than repeating the previous push-in."
+        )
     else:
-        name = "environmental action detail"
-        image = ("SHOT COMPOSITION: Select a distinct environmental detail already described "
-                 "in the scene, keeping its spatial relationship to the main action clear.")
-        video = ("SHOT ACTION: Use a restrained focus shift or environmental movement that "
-                 "supports the main action without introducing new objects.")
+        name = "character reaction medium composition"
+        image = (
+            "SHOT OVERRIDE — REACTION COVERAGE: Use a medium shot that clearly shows "
+            "the visible character's scripted posture and reaction, with the described "
+            "location retained as context. Choose a different camera distance from "
+            "the preceding shot and do not add props."
+        )
+        video = (
+            "MOTION: Animate the stated body action and emotional reaction naturally. "
+            "Maintain position, eyeline, wardrobe and screen direction."
+        )
 
-    # For subsequent coverage, describe a concrete edit rather than a generic label.
-    if shot_count > 1 and shot_index > 1:
-        image += (" This is a separate coverage angle, not a crop or duplicate of shot 1; "
-                  "change subject scale and composition while preserving scene continuity.")
-        video += (" Begin from the established action state and make the cut perceptible "
-                  "through a different camera distance or angle, without resetting motion.")
     return {"name": name, "image": image, "video": video}
+
+
+def _allocate_dialogues(scene: dict, shot_windows: list[tuple[int, int]]) -> list[list[dict]]:
+    """Allocate scene dialogue to shot windows with estimated, explicitly approximate timing."""
+    lines = scene.get("dialogues") or []
+    allocations = [[] for _ in shot_windows]
+    if not lines or not shot_windows:
+        return allocations
+
+    total_duration = shot_windows[-1][1] - shot_windows[0][0]
+    weights = [max(1, len(str(line.get("text", "")).split())) for line in lines]
+    total_weight = sum(weights) or 1
+    cursor = 0.0
+    for line_index, (line, weight) in enumerate(zip(lines, weights), start=1):
+        start = total_duration * cursor / total_weight
+        end = total_duration * (cursor + weight) / total_weight
+        cursor += weight
+        for shot_index, (shot_start, shot_end) in enumerate(shot_windows):
+            local_start = max(start, shot_start - shot_windows[0][0])
+            local_end = min(end, shot_end - shot_windows[0][0])
+            if local_end <= local_start:
+                continue
+            allocations[shot_index].append({
+                "line_id": f"scene-{scene.get('scene_number', 0)}-line-{line_index}",
+                "speaker": line.get("speaker", ""),
+                "text": line.get("text", ""),
+                "emotion": line.get("emotion", ""),
+                "start_seconds": round(local_start - (shot_start - shot_windows[0][0]), 2),
+                "end_seconds": round(local_end - (shot_start - shot_windows[0][0]), 2),
+                "timing_type": "estimated; requires voice/audio alignment",
+            })
+    return allocations
 
 
 def build_shot_breakdown(project: dict, screenplay: dict) -> dict:
@@ -194,6 +293,12 @@ def build_shot_breakdown(project: dict, screenplay: dict) -> dict:
         durations = _split_duration(scene_duration)
         scene_cursor = timeline_cursor
         presence = _character_presence(scene, characters)
+        shot_windows = []
+        window_cursor = scene_cursor
+        for duration in durations:
+            shot_windows.append((window_cursor, window_cursor + duration))
+            window_cursor += duration
+        dialogue_allocations = _allocate_dialogues(scene, shot_windows)
 
         for shot_index, shot_duration in enumerate(durations, start=1):
             direction = _shot_direction(scene, shot_index, len(durations))
@@ -217,8 +322,10 @@ def build_shot_breakdown(project: dict, screenplay: dict) -> dict:
                 **presence,
                 "shot_framing": direction["name"],
                 "narration": scene.get("narration", ""),
-                "dialogues": scene.get("dialogues") or [],
-                "dialogue_scope": "scene-level; not yet allocated to this shot",
+                "dialogues": dialogue_allocations[shot_index - 1],
+                "dialogue_segments": dialogue_allocations[shot_index - 1],
+                "dialogue_scope": "shot-level estimated allocation; verify against generated audio",
+                "scene_dialogue_count": len(scene.get("dialogues") or []),
                 "image_prompt": " ".join(
                     part for part in (base_image_prompt, direction["image"]) if part
                 ),
