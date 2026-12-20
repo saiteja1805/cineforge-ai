@@ -144,18 +144,48 @@ def validate_director_plan(plan: dict, screenplay: dict, expected_duration: int,
         if cord_is_severed and re.search(r"\b(cord|wire|cable)\b", shot_text):
             if not re.search(r"\b(severed|cut|disconnected|unplugged)\b", shot_text):
                 errors.append(f"Shot {index} loses the established severed/disconnected cord state.")
-            if re.search(r"\b(clutching|holding|gripping)\s+(the\s+)?(phone\s+)?cord\b", shot_text):
+            if re.search(r"\b(clutching|holding|gripping|touching|picking\s+up|lifting|handling|manipulating)\s+(the\s+)?(phone\s+)?(severed\s+|disconnected\s+)?cord\b", shot_text):
                 errors.append(f"Shot {index} confuses the disconnected cord with the receiver.")
+            if re.search(r"\b(cord|wire|cable)\b.{0,35}\b(attached|connected|plugged\s+in)\b|\b(attached|connected|plugged\s+in)\b.{0,35}\b(cord|wire|cable)\b", shot_text):
+                errors.append(f"Shot {index} reconnects the established severed/disconnected cord.")
         if re.search(r"\btara\b", shot_text) and re.search(r"\b(dissolv|disintegrat|vanish|fade)\w*\b", shot_text) and "tara" not in visible:
             errors.append(f"Shot {index} depicts Tara dissolving but omits tara from visible_character_ids.")
-        if re.search(r"\b(rear[- ]view|from behind|back-facing)\b", shot_text) and re.search(r"\b(turn|turns|turning|rotate|rotates)\b.{0,30}\b(toward|to face)\s+(the\s+)?camera\b", shot_text):
+
+        rear_view_text = " ".join(str(shot.get(key, "") or "") for key in
+            ("action", "camera_angle", "camera_movement", "composition", "image_prompt", "video_prompt")).casefold()
+        is_rear_view = bool(re.search(r"\b(rear[- ]view|from behind|back-facing|back view)\b", rear_view_text))
+        rear_view_violations = (
+            r"\b(?:turn|turns|turning|rotate|rotates|rotating)\b.{0,45}\b(?:toward|to face|around to face)\s+(?:the\s+)?camera\b",
+            r"\b(?:face|faces|facing)\s+(?:the\s+)?camera\b",
+            r"\blook(?:s|ing)?\s+back\b",
+            r"\blook(?:s|ing)?\s+over\s+(?:his|her|their)\s+shoulder\b",
+        )
+        if is_rear_view and any(re.search(pattern, rear_view_text) for pattern in rear_view_violations):
             errors.append(f"Shot {index} violates its rear-view camera constraint.")
+
         if {"neil", "tara"}.issubset(visible):
             composition = str(shot.get("composition", "")).casefold()
-            positions = bool(re.search(r"\b(left|right|foreground|background|center|centre)\b", composition))
-            scale = bool(re.search(r"\b(scale|larger|smaller|nearer|farther|closer|distant|mid[- ]ground)\b", composition))
-            if not positions or not scale:
-                errors.append(f"Shot {index} needs explicit two-character positions and relative scale/distance.")
+            neil_block = re.search(r"\bneil\b.{0,100}", composition)
+            tara_block = re.search(r"\btara\b.{0,100}", composition)
+            position_terms = r"\b(left|right|center|centre)\b"
+            depth_terms = r"\b(foreground|midground|mid[- ]ground|background)\b"
+            distance_terms = r"\b(\d+(?:\.\d+)?\s*(?:m|metres?|meters?|feet|ft)|paces?|nearer|farther|closer|distant|distance|apart)\b"
+            scale_terms = r"\b(larger|smaller|bigger|scale|foreground|background)\b"
+            eyeline_terms = r"\b(looks?|looking|gazes?|gazing|eyeline|eye-line)\b"
+            has_named_positions = bool(
+                neil_block and tara_block
+                and re.search(position_terms, neil_block.group(0))
+                and re.search(depth_terms, neil_block.group(0))
+                and re.search(position_terms, tara_block.group(0))
+                and re.search(depth_terms, tara_block.group(0))
+            )
+            has_distance_scale = bool(re.search(distance_terms, composition) and re.search(scale_terms, composition))
+            has_eyelines = len(re.findall(eyeline_terms, composition)) >= 2
+            if not (has_named_positions and has_distance_scale and has_eyelines):
+                errors.append(
+                    f"Shot {index} needs named screen positions and depth planes for Neil and Tara, "
+                    "their relative distance/scale, and both eyeline directions in composition."
+                )
         for segment in shot.get("dialogue_segments") or []:
             words = len(str(segment.get("text", "")).split())
             segment_duration = float(segment.get("end_seconds", 0)) - float(segment.get("start_seconds", 0))

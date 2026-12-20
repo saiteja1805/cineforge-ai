@@ -46,18 +46,21 @@ DIRECTOR REQUIREMENTS:
 - Every timed segment needs a stable unique line_id across the entire film. Allocate every original dialogue line exactly once, preserving exact speaker and wording. Keep each original line intact and assign it to one shot long enough to accommodate it; never clip, split, repeat or invent dialogue. Validation must fail if it cannot fit.
 - Allocate each non-empty scene narration exactly once, preserving its exact text. Never repeat narration across shots.
 - Distinguish an active transformation from a completed transformed environment, and show a visible progression across consecutive shots rather than repeating the same state.
-- For two-character shots, specify both characters' screen positions, relative distance, eyelines and scale, with concrete blocking and physically consistent perspective. For character reaction shots, do not accidentally retain a previous wide composition.
-- Respect rear-view constraints: never instruct a back-facing character to turn toward camera. Preserve the rear view through the final frame when specified.
+- TWO-CHARACTER BLOCKING (mandatory): Whenever Neil and Tara are both visible, the composition field itself must explicitly name each character and state their distinct screen position (left/right/center), depth plane (foreground/midground/background), approximate physical separation in metres or an unambiguous near/far relationship, relative apparent scale, and eyeline target. Do not rely on image_prompt or video_prompt to supply missing blocking. Example format: "Neil is in the left foreground, larger in frame; Tara is in the right midground approximately 4 metres away and appears smaller; Neil looks screen-right toward Tara, Tara looks screen-left toward Neil." Adapt positions to the screenplay and camera angle; do not copy the example mechanically. For Shot 9, establish the geography of both characters clearly. For Shot 13, keep Neil and Tara spatially distinct while Tara dissolves; describe Neil's position and Tara's remaining visible position and scale. For character reaction shots, do not accidentally retain a previous wide composition.
+- REAR-VIEW LOCK (mandatory): When a shot is specified as rear-view, from behind, or back-facing, the character's head, shoulders and torso remain oriented away from camera for the entire shot, including the final frame. Never say the character turns, rotates, looks back, looks over a shoulder toward, or faces the camera. Camera movement may travel forward behind the character toward the view they are watching, but must not cross the rear camera axis. For Shot 15, Neil stays back-facing while the camera glides from behind him toward the sunrise; express this consistently in character_actions, camera_movement, composition, image_prompt and video_prompt.
+- SEVERED-CORD LOCK (mandatory): The telephone cord was severed/disconnected and remains detached in every later scene. It may rest beside the phone or hang detached from the base, but it must never become connected, be held, clutched, gripped, picked up or manipulated. Neil may hold the receiver/handset only; explicitly distinguish the handset from the detached cord whenever both are relevant. Preserve this state in Shot 15 and every other shot mentioning the cord.
 - Every shot needs a distinct dramatic purpose, framing, camera angle/movement, explicit composition, action, continuity_in and continuity_out.
 - Do not invent props, dialogue, narration or contradictory camera instructions.
 - Sound and music are scene-scoped; do not duplicate them as independent shot events.
 Return JSON only.
 """
+    selected_model = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+    logger.info("Director model selected: %s", selected_model)
     last_error = None
     for attempt in range(MAX_ATTEMPTS):
         try:
             response = client.interactions.create(
-                model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
+                model=selected_model,
                 input=prompt,
                 response_format={"type": "text", "mime_type": "application/json", "schema": DirectorPlan.model_json_schema()},
             )
@@ -68,7 +71,15 @@ Return JSON only.
             if issues:
                 last_error = DirectorProviderError("Director plan validation failed: " + " | ".join(issues[:12]))
                 if attempt < MAX_ATTEMPTS - 1:
-                    prompt += "\n\nREVISION REQUIRED. Your previous JSON failed deterministic validation. Correct these issues without changing screenplay facts: " + " | ".join(issues[:12])
+                    prompt += (
+                        "\\n\\nREVISION REQUIRED — VALIDATOR FEEDBACK. Return the complete corrected JSON plan, not a patch. "
+                        "Fix every listed issue in the relevant structured fields (especially composition, character_actions, video_prompt, continuity_in and continuity_out). "
+                        "For two-character blocking, put each character's name, distinct screen position and depth plane, separation/near-far relationship, relative scale and eyeline target directly in composition. "
+                        "For rear-view shots, remove every instruction to turn, rotate, look back or face the camera; keep the character back-facing throughout and move the camera only behind them. "
+                        "For a severed telephone cord, keep it detached and untouched; a character may hold only the handset/receiver. "
+                        "Do not weaken constraints, change screenplay facts, omit shots, or alter dialogue/narration wording. Validation issues: "
+                        + " | ".join(issues[:12])
+                    )
                     continue
                 break
             return plan
