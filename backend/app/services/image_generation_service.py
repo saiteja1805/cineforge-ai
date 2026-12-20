@@ -30,10 +30,8 @@ def _get_character_reference(project_id: str, character_id: str):
             """,
             (project_id, character_id),
         ).fetchone()
-
     if not row:
         return None
-
     path = Path(row["file_path"])
     if not path.is_file():
         raise FileNotFoundError(
@@ -52,7 +50,6 @@ def generate_character_image(project_id: str, asset_id: str):
             """,
             (asset_id, project_id),
         ).fetchone()
-
     if asset is None:
         raise ValueError("Visual asset not found.")
 
@@ -68,12 +65,10 @@ def generate_character_image(project_id: str, asset_id: str):
     character_dir = output_dir / "characters" / project_id
     character_dir.mkdir(parents=True, exist_ok=True)
 
-    # Resolve the current approved reference BEFORE marking this asset
-    # as generating; otherwise the status update would hide the reference.
+    # Resolve the approved reference before changing this asset's status.
     reference_path = _get_character_reference(
         project_id, asset["character_id"]
     )
-
     temp_path = character_dir / (
         f"{asset['character_id']}_{uuid.uuid4().hex}.tmp"
     )
@@ -94,14 +89,13 @@ def generate_character_image(project_id: str, asset_id: str):
             "output_path": temp_path,
             "aspect_ratio": "3:2",
         }
-
         if reference_path and getattr(provider, "supports_reference_images", False):
             generation_args["reference_images"] = [reference_path]
 
         result = provider.generate(**generation_args)
         mime_type = result.mime_type.lower().split(";")[0].strip()
         extension = MIME_EXTENSIONS.get(mime_type)
-        if extension is None:
+        if not extension:
             raise ValueError(f"Unsupported generated image format: {mime_type}")
 
         generated_temp_path = Path(result.file_path)
@@ -112,7 +106,6 @@ def generate_character_image(project_id: str, asset_id: str):
 
         final_path = character_dir / f"{asset['character_id']}{extension}"
         generated_temp_path.replace(final_path)
-
         with get_connection() as conn:
             conn.execute(
                 """
@@ -144,7 +137,6 @@ def generate_character_image(project_id: str, asset_id: str):
                 else None
             ),
         }
-
     except Exception:
         temp_path.unlink(missing_ok=True)
         with get_connection() as conn:
