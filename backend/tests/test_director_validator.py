@@ -88,3 +88,49 @@ def test_rejects_nonsequential_shot_in_scene():
     shot["shot_in_scene"] = 2
     errors = validate_director_plan({"shots": [shot]}, _screenplay(), 4)
     assert any("shot_in_scene values are not sequential" in error for error in errors)
+
+ 
+def test_rejects_severed_cord_state_loss_and_receiver_confusion():
+    screenplay = _screenplay()
+    screenplay["scenes"][0]["visual_description"] = "A severed telephone cord lies unplugged on the desk."
+    shot = _shot()
+    shot["action"] = "Neil clutches the cord tightly."
+    shot["image_prompt"] = "Neil holding the phone cord."
+    errors = validate_director_plan({"shots": [shot]}, screenplay, 4)
+    assert any("severed/disconnected cord state" in error for error in errors)
+    assert any("confuses the disconnected cord with the receiver" in error for error in errors)
+
+
+def test_rejects_dissolving_character_missing_from_visible_ids():
+    screenplay = _screenplay()
+    screenplay["characters"].append({"name": "Tara"})
+    shot = _shot()
+    shot["action"] = "Tara dissolves into golden particles."
+    errors = validate_director_plan({"shots": [shot]}, screenplay, 4)
+    assert any("omits tara from visible_character_ids" in error for error in errors)
+
+
+def test_rejects_rear_view_turn_toward_camera():
+    shot = _shot()
+    shot["video_prompt"] = "Rear-view shot; Neil turns toward the camera."
+    errors = validate_director_plan({"shots": [shot]}, _screenplay(), 4)
+    assert any("rear-view camera constraint" in error for error in errors)
+
+
+def test_rejects_underspecified_two_character_blocking():
+    screenplay = _screenplay()
+    screenplay["characters"].append({"name": "Tara"})
+    shot = _shot()
+    shot["visible_character_ids"] = ["neil", "tara"]
+    shot["composition"] = "Neil and Tara stand together."
+    errors = validate_director_plan({"shots": [shot]}, screenplay, 4)
+    assert any("explicit two-character positions and relative scale/distance" in error for error in errors)
+
+
+def test_rejects_dialogue_timing_that_is_too_dense():
+    shot = _shot()
+    shot["dialogue_segments"][0].update({"text": "This is a very long sentence that cannot be spoken naturally in one second", "start_seconds": 1, "end_seconds": 2})
+    screenplay = _screenplay()
+    screenplay["scenes"][0]["dialogues"][0]["text"] = shot["dialogue_segments"][0]["text"]
+    errors = validate_director_plan({"shots": [shot]}, screenplay, 4)
+    assert any("too dense for natural delivery" in error for error in errors)

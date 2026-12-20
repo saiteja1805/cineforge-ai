@@ -33,9 +33,12 @@ SCREENPLAY AND CHARACTER BIBLE: {json.dumps(screenplay, ensure_ascii=False)}
 DIRECTOR REQUIREMENTS:
 - Cover the film duration exactly once with contiguous, non-overlapping shots in screenplay scene order.
 - Cover every scene's complete time window; do not omit, reorder, or cross scene boundaries.
-- Use dynamic shot counts based on dramatic beats. Each shot is 1–10 seconds. Times are absolute film seconds; segment times are local to their shot.
+- Use dynamic shot counts and durations based on dramatic beats, action, pauses and dialogue. Each shot is 1–10 seconds. Do not divide scenes mechanically into equal-duration shots. Preserve the existing 16-shot structure when dramatically coherent, but adjust boundaries when required for natural pacing. Times are absolute film seconds; segment times are local to their shot.
+- VISUAL STYLE: cinematic anime + dimensional 3D hybrid: expressive anime facial design and hand-painted anime sensibility, dimensional 3D environments, coherent perspective, volumetric lighting, depth and filmic camera movement. Avoid switching between flat 2D and photorealistic live action.
 - Every image_prompt is a complete standalone still-frame prompt. Every video_prompt is a complete standalone motion prompt. Never append overrides to a conflicting scene prompt.
-- Maintain character appearance, wardrobe, props, geography, lighting, eyelines, screen direction and state continuity across adjacent shots.
+- Maintain character appearance, wardrobe, props, geography, lighting, eyelines, screen direction and state continuity across adjacent shots. Repeat concise character identity and wardrobe anchors in every standalone prompt where visible.
+- Track persistent prop states explicitly. A receiver is distinct from its cord: a character may hold the handset while a severed cord remains detached and untouched.
+- For every transformation, identify the current stage (beginning / progressing / completed) and show a materially different stage from the preceding shot. A character actively dissolving must remain in visible_character_ids while any part is visible.
 - visible_character_ids includes only people visibly in frame. An off-screen phone speaker is not visible unless physically shown in the shot.
 - Use normalized character IDs: lowercase names with non-alphanumeric runs replaced by hyphens (e.g. Neil becomes neil).
 - Keep dialogue speaker identity separate from visual presence. A character speaking over a telephone may be off-screen and must not be added to visible_character_ids.
@@ -43,7 +46,7 @@ DIRECTOR REQUIREMENTS:
 - Every timed segment needs a stable unique line_id across the entire film. Allocate every original dialogue line exactly once, preserving exact speaker and wording. Keep each original line intact and assign it to one shot long enough to accommodate it; never clip, split, repeat or invent dialogue. Validation must fail if it cannot fit.
 - Allocate each non-empty scene narration exactly once, preserving its exact text. Never repeat narration across shots.
 - Distinguish an active transformation from a completed transformed environment, and show a visible progression across consecutive shots rather than repeating the same state.
-- For two-character shots, specify both characters' screen positions, relative distance, eyelines and scale. For character reaction shots, do not accidentally retain a previous wide composition.
+- For two-character shots, specify both characters' screen positions, relative distance, eyelines and scale, with concrete blocking and physically consistent perspective. For character reaction shots, do not accidentally retain a previous wide composition.
 - Respect rear-view constraints: never instruct a back-facing character to turn toward camera. Preserve the rear view through the final frame when specified.
 - Every shot needs a distinct dramatic purpose, framing, camera angle/movement, explicit composition, action, continuity_in and continuity_out.
 - Do not invent props, dialogue, narration or contradictory camera instructions.

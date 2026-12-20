@@ -132,4 +132,34 @@ def validate_director_plan(plan: dict, screenplay: dict, expected_duration: int,
     for key in allocated_narration:
         if key not in source_narration:
             errors.append(f"Director invented narration in scene {key[0]}.")
+
+    # Conservative semantic checks for continuity constraints grounded in the screenplay.
+    screenplay_text = " ".join(str(scene.get(key, "") or "") for scene in scenes
+        for key in ("visual_description", "character_actions", "image_prompt", "video_prompt", "continuity_notes")).casefold()
+    cord_is_severed = bool(re.search(r"\b(severed|cut|disconnected|unplugged)\b.{0,35}\b(cord|wire|cable)\b|\b(cord|wire|cable)\b.{0,35}\b(severed|cut|disconnected|unplugged)\b", screenplay_text))
+    for index, shot in enumerate(shots, 1):
+        shot_text = " ".join(str(shot.get(key, "") or "") for key in
+            ("action", "composition", "image_prompt", "video_prompt", "continuity_in", "continuity_out")).casefold()
+        visible = set(shot.get("visible_character_ids") or [])
+        if cord_is_severed and re.search(r"\b(cord|wire|cable)\b", shot_text):
+            if not re.search(r"\b(severed|cut|disconnected|unplugged)\b", shot_text):
+                errors.append(f"Shot {index} loses the established severed/disconnected cord state.")
+            if re.search(r"\b(clutching|holding|gripping)\s+(the\s+)?(phone\s+)?cord\b", shot_text):
+                errors.append(f"Shot {index} confuses the disconnected cord with the receiver.")
+        if re.search(r"\btara\b", shot_text) and re.search(r"\b(dissolv|disintegrat|vanish|fade)\w*\b", shot_text) and "tara" not in visible:
+            errors.append(f"Shot {index} depicts Tara dissolving but omits tara from visible_character_ids.")
+        if re.search(r"\b(rear[- ]view|from behind|back-facing)\b", shot_text) and re.search(r"\b(turn|turns|turning|rotate|rotates)\b.{0,30}\b(toward|to face)\s+(the\s+)?camera\b", shot_text):
+            errors.append(f"Shot {index} violates its rear-view camera constraint.")
+        if {"neil", "tara"}.issubset(visible):
+            composition = str(shot.get("composition", "")).casefold()
+            positions = bool(re.search(r"\b(left|right|foreground|background|center|centre)\b", composition))
+            scale = bool(re.search(r"\b(scale|larger|smaller|nearer|farther|closer|distant|mid[- ]ground)\b", composition))
+            if not positions or not scale:
+                errors.append(f"Shot {index} needs explicit two-character positions and relative scale/distance.")
+        for segment in shot.get("dialogue_segments") or []:
+            words = len(str(segment.get("text", "")).split())
+            segment_duration = float(segment.get("end_seconds", 0)) - float(segment.get("start_seconds", 0))
+            if segment_duration > 0 and words / segment_duration > 4.5:
+                errors.append(f"Shot {index} dialogue segment is too dense for natural delivery (>4.5 words/second).")
+
     return errors

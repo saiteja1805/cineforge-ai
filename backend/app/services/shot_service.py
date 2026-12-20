@@ -414,8 +414,6 @@ def _build_ai_directed_breakdown(project: dict, screenplay: dict, plan: dict) ->
             "narration_segments": narration, "dialogues": dialogue, "dialogue_segments": dialogue,
             "dialogue_scope": "AI-directed; estimated timing pending audio alignment",
             "scene_dialogue_count": len(scene.get("dialogues", [])),
-            "shot_dialogue_count": len(dialogue),
-            "scene_narration_count": 1 if str(scene.get("narration", "")).strip() else 0,
             "image_prompt": item["image_prompt"], "video_prompt": item["video_prompt"],
             "sound_effects": scene.get("sound_effects", []) if item["shot_in_scene"] == 1 else [],
             "music_direction": scene.get("music_direction", "") if item["shot_in_scene"] == 1 else "",
@@ -428,7 +426,7 @@ def _build_ai_directed_breakdown(project: dict, screenplay: dict, plan: dict) ->
         "project_id": project["id"], "project_title": project["title"],
         "total_duration_seconds": int(project["duration_seconds"]),
         "scene_count": len(scenes), "shot_count": len(shots), "shots": shots,
-        "status": "ai_directed_validated", "planning_engine": "director_engine_v3",
+        "status": "ai_directed_validated", "planning_engine": "director_engine_v3_2", "visual_style": "cinematic_anime_3d_hybrid", "shot_duration_strategy": "dynamic",
         "timing_accuracy": "estimated until generated audio is aligned",
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
