@@ -145,6 +145,17 @@ def _shot_direction(scene: dict, shot_index: int, shot_count: int, characters: l
             "vibration, pulsing light and the hesitant hand movement. Preserve the "
             "severed unplugged cord."
         )
+    elif shot_index > 1 and explicit_prop and has_character_action:
+        name = "character reaction medium close-up"
+        image = (
+            "SHOT OVERRIDE — REACTION: Cut from the prop insert to Neil's visible "
+            "reaction, framing his face, gaze and hovering hand in a medium close-up. "
+            "Keep the same telephone implied at the frame edge; do not add a new prop."
+        )
+        video = (
+            "MOTION: Show Neil's scripted flinch and hesitant reach toward the existing "
+            "receiver. Keep the telephone's ringing and light pulse continuous off-frame."
+        )
     elif shot_index == 1 and explicit_wide:
         name = "scene-establishing composition"
         image = (
