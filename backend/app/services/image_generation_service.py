@@ -68,6 +68,12 @@ def generate_character_image(project_id: str, asset_id: str):
     character_dir = output_dir / "characters" / project_id
     character_dir.mkdir(parents=True, exist_ok=True)
 
+    # Resolve the current approved reference BEFORE marking this asset
+    # as generating; otherwise the status update would hide the reference.
+    reference_path = _get_character_reference(
+        project_id, asset["character_id"]
+    )
+
     temp_path = character_dir / (
         f"{asset['character_id']}_{uuid.uuid4().hex}.tmp"
     )
@@ -83,18 +89,12 @@ def generate_character_image(project_id: str, asset_id: str):
         )
 
     try:
-        reference_path = _get_character_reference(
-            project_id, asset["character_id"]
-        )
-
         generation_args = {
             "prompt": asset["prompt"],
             "output_path": temp_path,
             "aspect_ratio": "3:2",
         }
 
-        # Only providers explicitly implementing reference conditioning
-        # receive image paths. Other providers retain their existing API.
         if reference_path and getattr(provider, "supports_reference_images", False):
             generation_args["reference_images"] = [reference_path]
 
@@ -138,7 +138,8 @@ def generate_character_image(project_id: str, asset_id: str):
             "mime_type": mime_type,
             "file_size_bytes": final_path.stat().st_size,
             "reference_image_used": (
-                str(reference_path) if reference_path and
+                str(reference_path)
+                if reference_path and
                 getattr(provider, "supports_reference_images", False)
                 else None
             ),
