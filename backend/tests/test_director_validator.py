@@ -145,3 +145,55 @@ def test_allows_explicit_instruction_not_to_turn_toward_camera():
         "the camera glides forward behind him toward the sunrise."
     )
     assert validate_director_plan({"shots": [shot]}, _screenplay(), 4) == []
+
+
+
+def test_accepts_fully_specified_two_character_blocking():
+    screenplay = _screenplay()
+    screenplay["characters"].append({"name": "Tara"})
+    shot = _shot()
+    shot["visible_character_ids"] = ["neil", "tara"]
+    shot["composition"] = (
+        "Neil is in the left foreground, larger in frame; Tara is in the right midground "
+        "approximately 4 metres away and appears smaller; Neil looks screen-right toward Tara "
+        "and Tara looks screen-left toward Neil."
+    )
+    assert validate_director_plan({"shots": [shot]}, screenplay, 4) == []
+
+
+def test_rejects_two_character_blocking_without_both_eyelines():
+    screenplay = _screenplay()
+    screenplay["characters"].append({"name": "Tara"})
+    shot = _shot()
+    shot["visible_character_ids"] = ["neil", "tara"]
+    shot["composition"] = (
+        "Neil is left foreground; Tara is right background, 4 metres away and smaller."
+    )
+    errors = validate_director_plan({"shots": [shot]}, screenplay, 4)
+    assert any("both eyeline directions" in error for error in errors)
+
+
+def test_rejects_rear_view_looking_back_toward_camera():
+    shot = _shot()
+    shot["camera_angle"] = "Rear view from behind Neil"
+    shot["video_prompt"] = "Neil looks back over his shoulder toward the camera."
+    errors = validate_director_plan({"shots": [shot]}, _screenplay(), 4)
+    assert any("rear-view camera constraint" in error for error in errors)
+
+
+def test_rejects_reconnected_severed_cord():
+    screenplay = _screenplay()
+    screenplay["scenes"][0]["visual_description"] = "A severed telephone cord lies unplugged on the desk."
+    shot = _shot()
+    shot["action"] = "The disconnected cord is attached to the phone again."
+    errors = validate_director_plan({"shots": [shot]}, screenplay, 4)
+    assert any("reconnects the established severed/disconnected cord" in error for error in errors)
+
+
+def test_allows_handset_while_severed_cord_remains_untouched():
+    screenplay = _screenplay()
+    screenplay["scenes"][0]["visual_description"] = "A severed telephone cord lies unplugged on the desk."
+    shot = _shot()
+    shot["action"] = "Neil holds the receiver while the severed cord remains detached and untouched on the desk."
+    shot["image_prompt"] = "Neil holds the handset; the severed unplugged cord rests separately on the desk."
+    assert validate_director_plan({"shots": [shot]}, screenplay, 4) == []
