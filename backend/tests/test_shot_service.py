@@ -28,12 +28,10 @@ def _scene(number, duration):
 
 
 def _characters():
-    return [{
-        "name": "Neil", "role": "Lead", "apparent_age": "24",
-        "visual_description": "Young man", "hairstyle": "Black hair",
-        "clothing": "Grey sweater", "personality": "Quiet",
-        "voice_description": "Soft",
-    }]
+    return [
+        {"name": "Neil"},
+        {"name": "Tara"},
+    ]
 
 
 def test_split_duration_preserves_total_and_shots_are_bounded():
@@ -45,35 +43,80 @@ def test_split_duration_preserves_total_and_shots_are_bounded():
             assert all(part >= 3 for part in parts)
 
 
-def test_build_shot_breakdown_has_contiguous_exact_timeline_and_character_ids():
+def test_build_shot_breakdown_has_contiguous_exact_timeline_and_character_presence():
     screenplay = {"characters": _characters(), "scenes": [_scene(1, 11), _scene(2, 9)]}
     result = build_shot_breakdown(_project(), screenplay)
     assert result["scene_count"] == 2
     assert result["total_duration_seconds"] == 20
     assert result["shots"][0]["start_seconds"] == 0
     assert result["shots"][-1]["end_seconds"] == 20
+    assert result["shots"][0]["visible_character_ids"] == ["neil"]
+    assert result["shots"][0]["speaking_character_ids"] == ["neil"]
     assert result["shots"][0]["character_ids"] == ["neil"]
     for previous, current in zip(result["shots"], result["shots"][1:]):
         assert previous["end_seconds"] == current["start_seconds"]
 
 
-def test_each_split_shot_gets_distinct_shot_direction():
+def test_split_shots_have_distinct_coherent_prompts():
     screenplay = {"characters": _characters(), "scenes": [_scene(1, 15)]}
     result = build_shot_breakdown(_project(15), screenplay)
     first, second = result["shots"]
     assert first["shot_framing"] != second["shot_framing"]
     assert first["image_prompt"] != second["image_prompt"]
     assert first["video_prompt"] != second["video_prompt"]
+    assert "establishing" in first["shot_framing"]
+    assert "prop" in second["shot_framing"]
 
 
-def test_character_detected_from_visual_description_without_dialogue():
+def test_character_presence_separates_visible_speaking_and_referenced():
     scene = _scene(1, 20)
-    scene["dialogues"] = []
+    scene["visual_description"] = "Neil sits alone beside a rainy window."
+    scene["character_actions"] = "Neil watches the rain."
+    scene["dialogues"] = [{"speaker": "Neil", "text": "Tara, I miss you."}]
     result = build_shot_breakdown(
-        _project(20),
-        {"characters": _characters(), "scenes": [scene]},
+        _project(20), {"characters": _characters(), "scenes": [scene]}
     )
-    assert result["shots"][0]["character_ids"] == ["neil"]
+    shot = result["shots"][0]
+    assert shot["visible_character_ids"] == ["neil"]
+    assert shot["speaking_character_ids"] == ["neil"]
+    assert shot["referenced_character_ids"] == ["neil", "tara"]
+    assert shot["character_ids"] == ["neil"]
+
+
+def test_character_mentioned_only_in_dialogue_is_not_marked_visible():
+    scene = _scene(1, 20)
+    scene["visual_description"] = "Neil sits alone beside the rainy window."
+    scene["character_actions"] = "Neil watches the rain."
+    scene["dialogues"] = [{"speaker": "Neil", "text": "Tara is in my memories."}]
+    result = build_shot_breakdown(
+        _project(20), {"characters": _characters(), "scenes": [scene]}
+    )
+    assert result["shots"][0]["visible_character_ids"] == ["neil"]
+    assert result["shots"][0]["referenced_character_ids"] == ["neil", "tara"]
+
+
+def test_rear_view_instruction_does_not_request_a_frontal_closeup():
+    scene = _scene(1, 15)
+    scene["camera_angle"] = "Vertical low-angle shot from behind Neil"
+    scene["visual_description"] = "Neil stands on a balcony looking at sunrise."
+    scene["character_actions"] = "Neil opens the balcony doors."
+    result = build_shot_breakdown(
+        _project(15), {"characters": _characters(), "scenes": [scene]}
+    )
+    second = result["shots"][1]
+    assert second["shot_framing"] == "rear-view environmental composition"
+    assert "do not invent a frontal facial close-up" in second["image_prompt"]
+
+
+def test_prop_insert_is_grounded_in_scene_content():
+    scene = _scene(1, 15)
+    scene["visual_description"] = "A rotary telephone vibrates on a wooden desk."
+    scene["character_actions"] = "Neil's hand reaches toward the receiver."
+    result = build_shot_breakdown(
+        _project(15), {"characters": _characters(), "scenes": [scene]}
+    )
+    assert result["shots"][1]["shot_framing"] == "story-prop detail insert"
+    assert "do not add a new prop" in result["shots"][1]["image_prompt"]
 
 
 def test_rejects_screenplay_duration_mismatch():

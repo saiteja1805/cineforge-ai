@@ -9,28 +9,15 @@ from app.services.screenplay_service import retrieve_screenplay
 MIN_SHOT_SECONDS = 3
 MAX_SHOT_SECONDS = 8
 
-SHOT_VARIANTS = [
-    {
-        "name": "establishing composition",
-        "image": "Compose as an establishing frame: show the environment and the character's position clearly.",
-        "video": "Begin with restrained environmental motion and a readable establishing composition.",
-    },
-    {
-        "name": "character reaction",
-        "image": "Compose as an intimate reaction frame: prioritise the character's face, gaze and readable emotion.",
-        "video": "Emphasise subtle facial acting, eye movement and natural breathing; keep the camera intimate.",
-    },
-    {
-        "name": "detail insert",
-        "image": "Compose as a cinematic detail insert focused on the important prop, gesture or environmental clue.",
-        "video": "Use precise small-scale motion on the focal detail; avoid unrelated movement.",
-    },
-    {
-        "name": "emotional close-up",
-        "image": "Compose as an emotional close-up with expressive eyes and controlled cinematic depth of field.",
-        "video": "Use restrained micro-expressions and a slow controlled camera move.",
-    },
-]
+# Shot directions are selected from the actual scene content and source camera
+# language. They change composition and motion, not merely append a generic label.
+_PROP_TERMS = (
+    "phone", "telephone", "receiver", "handset", "letter", "photograph",
+    "photo", "mug", "key", "door", "window", "ring", "cord", "microphone",
+)
+_REAR_VIEW_TERMS = ("from behind", "rear view", "back view", "over the shoulder")
+_CLOSE_VIEW_TERMS = ("close-up", "close up", "portrait", "profile", "face")
+_WIDE_VIEW_TERMS = ("wide", "establishing", "landscape", "environment")
 
 
 def _split_duration(total_seconds: int) -> list[int]:
@@ -50,30 +37,135 @@ def _character_slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", name.casefold()).strip("-")
 
 
-def _characters_in_scene(scene: dict, characters: list[dict]) -> list[str]:
-    """Find named characters in scene descriptions, actions, prompts and dialogue."""
-    fields = [
-        scene.get("location", ""),
-        scene.get("visual_description", ""),
-        scene.get("character_actions", ""),
-        scene.get("narration", ""),
-        scene.get("image_prompt", ""),
-        scene.get("video_prompt", ""),
-        scene.get("continuity_notes", ""),
-    ]
-    for line in scene.get("dialogues") or []:
-        fields.extend([line.get("speaker", ""), line.get("text", "")])
-    haystack = " ".join(str(value) for value in fields).casefold()
-
+def _find_character_ids(text: str, characters: list[dict]) -> list[str]:
+    haystack = str(text or "").casefold()
     found = []
     for character in characters:
-        name = character.get("name", "").strip()
+        name = str(character.get("name", "")).strip()
         if not name:
             continue
         pattern = r"(?<![\w])" + re.escape(name.casefold()) + r"(?![\w])"
         if re.search(pattern, haystack):
-            found.append(_character_slug(name))
+            slug = _character_slug(name)
+            if slug:
+                found.append(slug)
     return list(dict.fromkeys(found))
+
+
+def _character_presence(scene: dict, characters: list[dict]) -> dict:
+    """Separate on-screen characters, dialogue speakers and textual references."""
+    visible_text = " ".join(str(scene.get(key, "") or "") for key in (
+        "visual_description", "character_actions", "image_prompt"
+    ))
+    speaking_text = " ".join(
+        str(line.get("speaker", "") or "")
+        for line in (scene.get("dialogues") or [])
+    )
+    all_text = " ".join(str(scene.get(key, "") or "") for key in (
+        "location", "visual_description", "character_actions", "narration",
+        "image_prompt", "video_prompt", "continuity_notes"
+    ))
+    all_text += " " + " ".join(
+        str(line.get("speaker", "") or "") + " " + str(line.get("text", "") or "")
+        for line in (scene.get("dialogues") or [])
+    )
+    visible = _find_character_ids(visible_text, characters)
+    speaking = _find_character_ids(speaking_text, characters)
+    referenced = _find_character_ids(all_text, characters)
+    return {
+        "visible_character_ids": visible,
+        "speaking_character_ids": speaking,
+        "referenced_character_ids": referenced,
+        # Backwards-compatible field: characters visibly present OR speaking.
+        "character_ids": list(dict.fromkeys(visible + speaking)),
+    }
+
+
+def _shot_direction(scene: dict, shot_index: int, shot_count: int) -> dict:
+    """Derive a coherent shot composition from source visuals and camera language."""
+    visual = str(scene.get("visual_description", "") or "")
+    actions = str(scene.get("character_actions", "") or "")
+    angle = str(scene.get("camera_angle", "") or "")
+    movement = str(scene.get("camera_movement", "") or "")
+    combined = " ".join((visual, actions, angle)).casefold()
+    angle_lower = angle.casefold()
+
+    has_prop = any(term in combined for term in _PROP_TERMS)
+    rear_view = any(term in angle_lower for term in _REAR_VIEW_TERMS)
+    close_view = any(term in angle_lower for term in _CLOSE_VIEW_TERMS)
+    wide_view = any(term in angle_lower for term in _WIDE_VIEW_TERMS)
+
+    if shot_index == 1 and (wide_view or not close_view):
+        framing = "scene-establishing composition"
+        image = (
+            "SHOT COMPOSITION: Use a vertical wide-to-medium establishing frame. "
+            "Preserve the specified location and show the spatial relationship between "
+            "the visible character(s) and important environment. Keep faces recognizable "
+            "but do not crop this into a portrait."
+        )
+        video = (
+            "SHOT ACTION: Open on the environment, then execute the specified camera "
+            "movement toward the scene's main subject. Keep background motion subtle "
+            "and preserve the established geography."
+        )
+    elif rear_view:
+        framing = "rear-view environmental composition"
+        image = (
+            "SHOT COMPOSITION: Retain the explicitly specified rear view. Show the "
+            "character from behind with their gaze and body orientation leading into "
+            "the environment; do not invent a frontal facial close-up."
+        )
+        video = (
+            "SHOT ACTION: Preserve the rear-facing orientation. Use restrained body "
+            "movement and let environmental motion support the character's moment; "
+            "do not turn the character toward camera unless scripted."
+        )
+    elif has_prop and shot_index > 1:
+        framing = "story-prop detail insert"
+        image = (
+            "SHOT COMPOSITION: Create a deliberate detail insert of the story-relevant "
+            "prop or gesture already present in the scene. Make its defining state and "
+            "relationship to the character unmistakable; do not add a new prop."
+        )
+        video = (
+            "SHOT ACTION: Animate only the relevant small-scale action on the existing "
+            "prop or hand gesture, with a controlled focus change. Preserve prop position "
+            "and state from the preceding shot."
+        )
+    elif close_view or shot_index > 1:
+        framing = "character performance close-up"
+        image = (
+            "SHOT COMPOSITION: Frame the visible character in a medium close-up or "
+            "close-up, prioritising the scripted gaze and emotion. Maintain the exact "
+            "hair, face and wardrobe; avoid showing a character who is not on screen."
+        )
+        video = (
+            "SHOT ACTION: Focus on the scripted performance through restrained eye "
+            "movement, blinking, breathing and only the emotion stated in the scene. "
+            "Keep the camera movement subtle and motivated."
+        )
+    else:
+        framing = "action-focused medium composition"
+        image = (
+            "SHOT COMPOSITION: Use a medium composition that clearly reads the "
+            "scripted physical action and its immediate spatial context."
+        )
+        video = (
+            "SHOT ACTION: Show the action as a single readable movement, maintaining "
+            "body position, screen direction and continuity with the previous shot."
+        )
+
+    if shot_count > 1:
+        image += (
+            f" This is shot {shot_index} of {shot_count} within the same scene; "
+            "compose it as a distinct edit point, not a duplicate of the preceding frame."
+        )
+        video += (
+            f" This is shot {shot_index} of {shot_count}; create a visibly different "
+            "camera composition while maintaining continuous action and screen direction."
+        )
+
+    return {"name": framing, "image": image, "video": video}
 
 
 def build_shot_breakdown(project: dict, screenplay: dict) -> dict:
@@ -97,12 +189,12 @@ def build_shot_breakdown(project: dict, screenplay: dict) -> dict:
         scene_duration = int(scene["duration_seconds"])
         durations = _split_duration(scene_duration)
         scene_cursor = timeline_cursor
-        character_ids = _characters_in_scene(scene, characters)
+        presence = _character_presence(scene, characters)
 
         for shot_index, shot_duration in enumerate(durations, start=1):
-            variant = SHOT_VARIANTS[(shot_index - 1) % len(SHOT_VARIANTS)]
-            base_image_prompt = scene.get("image_prompt", "")
-            base_video_prompt = scene.get("video_prompt", "")
+            direction = _shot_direction(scene, shot_index, len(durations))
+            base_image_prompt = str(scene.get("image_prompt", "") or "").strip()
+            base_video_prompt = str(scene.get("video_prompt", "") or "").strip()
             shots.append({
                 "shot_number": len(shots) + 1,
                 "scene_number": scene.get("scene_number", scene_index),
@@ -118,12 +210,16 @@ def build_shot_breakdown(project: dict, screenplay: dict) -> dict:
                 "camera_angle": scene.get("camera_angle", ""),
                 "camera_movement": scene.get("camera_movement", ""),
                 "lighting": scene.get("lighting", ""),
-                "character_ids": character_ids,
-                "shot_framing": variant["name"],
+                **presence,
+                "shot_framing": direction["name"],
                 "narration": scene.get("narration", ""),
                 "dialogues": scene.get("dialogues") or [],
-                "image_prompt": " ".join(part for part in [base_image_prompt, variant["image"]] if part),
-                "video_prompt": " ".join(part for part in [base_video_prompt, variant["video"]] if part),
+                "image_prompt": " ".join(
+                    part for part in (base_image_prompt, direction["image"]) if part
+                ),
+                "video_prompt": " ".join(
+                    part for part in (base_video_prompt, direction["video"]) if part
+                ),
                 "sound_effects": scene.get("sound_effects", []),
                 "music_direction": scene.get("music_direction", ""),
                 "continuity_notes": scene.get("continuity_notes", ""),
