@@ -86,7 +86,8 @@ class CloudflareImageProvider(ImageProvider):
         headers = {"Authorization": f"Bearer {self.api_token}"}
         try:
             with httpx.Client(timeout=self.timeout) as client:
-                if reference_images:
+                if self.model == self.REFERENCE_MODEL:
+                    # FLUX.2 Klein requires multipart even for text-only calls.
                     data = {"prompt": prompt, "width": str(width), "height": str(height)}
                     files = {
                         f"input_image_{i}": (
@@ -97,7 +98,7 @@ class CloudflareImageProvider(ImageProvider):
                         for i, path in enumerate(reference_images)
                     }
                     response = client.post(
-                        self.url, headers=headers, data=data, files=files
+                        self.url, headers=headers, data=data, files=files or None
                     )
                 else:
                     # Keep the existing FLUX.1 schnell JSON request unchanged.
