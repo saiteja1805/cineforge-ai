@@ -217,3 +217,29 @@ def test_rejects_affirmative_cord_reconnection_despite_other_negation():
     shot["action"] = "The cord is not handled. It is connected to the phone again."
     errors = validate_director_plan({"shots": [shot]}, screenplay, 4)
     assert any("reconnects the established" in error for error in errors)
+
+
+def test_rejects_active_cord_manipulation_with_inflected_verb():
+    screenplay = _screenplay()
+    screenplay["scenes"][0]["visual_description"] = "A severed telephone cord lies unplugged on the desk."
+    shot = _shot()
+    shot["action"] = "Neil tightly clutches the cord while crying."
+    errors = validate_director_plan({"shots": [shot]}, screenplay, 4)
+    assert any("confuses the disconnected cord with the receiver" in error for error in errors)
+
+
+def test_rejects_cord_glowing_without_preserving_detached_state():
+    screenplay = _screenplay()
+    screenplay["scenes"][0]["visual_description"] = "A severed telephone cord lies unplugged on the desk."
+    shot = _shot()
+    shot["video_prompt"] = "The telephone cord glows with vibrant warmth."
+    errors = validate_director_plan({"shots": [shot]}, screenplay, 4)
+    assert any("severed/disconnected cord state" in error for error in errors)
+
+
+def test_allows_explicit_prohibition_against_touching_cord():
+    screenplay = _screenplay()
+    screenplay["scenes"][0]["visual_description"] = "A severed telephone cord lies unplugged on the desk."
+    shot = _shot()
+    shot["action"] = "The severed cord remains detached; Neil must never touch the cord."
+    assert validate_director_plan({"shots": [shot]}, screenplay, 4) == []
