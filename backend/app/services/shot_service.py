@@ -108,10 +108,19 @@ def _shot_direction(scene: dict, shot_index: int, shot_count: int, characters: l
         "close-up", "close up", "portrait", "profile"
     )) or bool(re.search(r"\bclose-up of (neil|tara|the character)", visual, re.I))
     transformation = any(term in combined for term in (
-        "dissolv", "transform", "fade", "particles", "silhouette", "transition"
+        "dissolv", "fade", "particles", "silhouette", "transition"
+    )) or bool(re.search(
+        r"\\b(is|begins|starts|continues)\\s+(to\\s+)?(transforming|dissolving|fading)\\b",
+        combined
     ))
     visible_ids = _find_character_ids(visual + " " + actions, characters)
-    has_two_named_characters = len(visible_ids) >= 2
+    visible_names = [
+        str(character.get("name", "")).strip()
+        for character in characters
+        if _character_slug(str(character.get("name", ""))) in visible_ids
+    ]
+    has_two_named_characters = len(visible_names) >= 2
+    character_pair = " and ".join(visible_names[:2])
     action_words = r"\b(looks|turns|flinches|reaches|lifts|holds|clutches|smiles|speaks|cries|weeps|sobs|opens|presses|leans|stands|walks|brings|closes|lowers)\b"
     has_character_action = bool(re.search(action_words, actions, re.I))
     has_environment = bool(re.search(
@@ -179,19 +188,6 @@ def _shot_direction(scene: dict, shot_index: int, shot_count: int, characters: l
             "MOTION: Animate the scripted facial performance with restrained blinking, "
             "breathing and micro-expression. Keep the camera movement intimate."
         )
-    elif shot_index > 1 and has_two_named_characters:
-        name = "two-character medium-wide composition"
-        image = (
-            "SHOT OVERRIDE — TWO-SHOT: Use a distinct medium-wide side-angle composition "
-            "showing Neil and Tara together, their distance and eyelines clearly readable. "
-            "Keep the coastal hill and sunset as context; this is not a transformation "
-            "shot and not a repeat of the establishing view."
-        )
-        video = (
-            "MOTION: Hold both characters in the same spatial relationship. Animate "
-            "Tara's scripted turn and smile and subtle wind in hair and clothing. "
-            "Use a restrained lateral camera drift."
-        )
     elif shot_index > 1 and transformation:
         name = "transformation reaction composition"
         image = (
@@ -204,6 +200,19 @@ def _shot_direction(scene: dict, shot_index: int, shot_count: int, characters: l
             "MOTION: Continue the same transformation state from the previous shot. "
             "Prioritize the character's scripted emotional movement while particles or "
             "background changes continue in the periphery."
+        )
+    elif shot_index > 1 and has_two_named_characters:
+        name = "two-character medium-wide composition"
+        image = (
+            f"SHOT OVERRIDE — TWO-SHOT: Use a distinct medium-wide side-angle composition "
+            f"showing {character_pair} together, their distance and eyelines clearly readable. "
+            "Keep the described location as context; this is a new angle, not a repeat "
+            "of the establishing view."
+        )
+        video = (
+            "MOTION: Hold both characters in the same spatial relationship. Animate "
+            "their scripted gestures and subtle wind or environmental movement. "
+            "Use a restrained lateral camera drift."
         )
     elif shot_index > 1 and explicit_close:
         name = "character reaction medium close-up"
