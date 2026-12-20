@@ -1,0 +1,80 @@
+import json
+import os
+import random
+import time
+import logging
+
+from dotenv import load_dotenv
+from google import genai
+from google.genai import errors
+
+from app.schemas.director import DirectorPlan
+from app.services.director_validator import validate_director_plan
+
+load_dotenv()
+logger = logging.getLogger(__name__)
+MAX_ATTEMPTS = 3
+
+
+class DirectorProviderError(Exception):
+    pass
+
+
+def generate_director_plan(project: dict, screenplay: dict) -> dict:
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise DirectorProviderError("GEMINI_API_KEY is not configured; deterministic fallback is required.")
+    client = genai.Client(api_key=api_key)
+    prompt = f"""
+You are a supervising animation film director and shot designer. Return a complete JSON shot plan matching the supplied schema.
+PROJECT: {json.dumps(project, ensure_ascii=False)}
+SCREENPLAY AND CHARACTER BIBLE: {json.dumps(screenplay, ensure_ascii=False)}
+
+DIRECTOR REQUIREMENTS:
+- Cover the film duration exactly once with contiguous, non-overlapping shots in screenplay scene order.
+- Use dynamic shot counts based on dramatic beats. Each shot is 1–10 seconds. Times are absolute film seconds; segment times are local to their shot.
+- Every image_prompt is a complete standalone still-frame prompt. Every video_prompt is a complete standalone motion prompt. Never append overrides to a conflicting scene prompt.
+- Maintain character appearance, wardrobe, props, geography, lighting, eyelines, screen direction and state continuity.
+- visible_character_ids includes only people visibly in frame. An off-screen phone speaker is not visible.
+- Allocate every original dialogue line exactly once, preserving exact speaker and wording. Keep each original line intact and assign it to one shot long enough to accommodate it; never clip, split, repeat or invent dialogue. Validation must fail if it cannot fit.
+- Allocate each non-empty scene narration exactly once, preserving its exact text. Never repeat narration across shots.
+- Distinguish an active transformation from a completed transformed environment.
+- Respect rear-view constraints: never instruct a back-facing character to turn toward camera.
+- Every shot needs a distinct dramatic purpose, framing, camera angle/movement, explicit composition, action, continuity_in and continuity_out.
+- Do not invent props, dialogue, narration or contradictory camera instructions.
+- Sound and music are scene-scoped; do not duplicate them as independent shot events.
+Return JSON only.
+"""
+    last_error = None
+    for attempt in range(MAX_ATTEMPTS):
+        try:
+            response = client.interactions.create(
+                model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
+                input=prompt,
+                response_format={"type": "text", "mime_type": "application/json", "schema": DirectorPlan.model_json_schema()},
+            )
+            if not response or not response.output_text:
+                raise DirectorProviderError("Gemini returned an empty director plan.")
+            plan = DirectorPlan.model_validate_json(response.output_text).model_dump()
+            issues = validate_director_plan(plan, screenplay, int(project["duration_seconds"]))
+            if issues:
+                last_error = DirectorProviderError("Director plan validation failed: " + " | ".join(issues[:12]))
+                if attempt < MAX_ATTEMPTS - 1:
+                    prompt += "\\n\\nREVISION REQUIRED. Your previous JSON failed deterministic validation. Correct these issues without changing screenplay facts: " + " | ".join(issues[:12])
+                    continue
+                break
+            return plan
+        except errors.APIError as exc:
+            last_error = exc
+            if exc.code not in {408, 429, 500, 502, 503, 504} or attempt == MAX_ATTEMPTS - 1:
+                break
+            delay = 2 ** (attempt + 1) + random.uniform(0, 1)
+            logger.warning("Gemini director API error %s; retrying in %.2fs.", exc.code, delay)
+            time.sleep(delay)
+        except Exception as exc:
+            last_error = exc
+            if attempt < MAX_ATTEMPTS - 1:
+                prompt += "\\n\\nThe previous response could not be parsed or validated. Return a corrected complete JSON plan matching the schema exactly. Error: " + str(exc)[:1200]
+                continue
+            break
+    raise DirectorProviderError(f"AI director failed: {last_error}") from last_error

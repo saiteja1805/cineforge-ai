@@ -1,13 +1,16 @@
 import json
+import logging
 import re
 from datetime import datetime, timezone
 
 from app.database import get_connection
 from app.services.screenplay_service import retrieve_screenplay
+from app.integrations.director_provider import generate_director_plan, DirectorProviderError
 
 
 MIN_SHOT_SECONDS = 3
 MAX_SHOT_SECONDS = 8
+logger = logging.getLogger(__name__)
 
 # Shot directions are selected from the actual scene content and source camera
 # language. They change composition and motion, not merely append a generic label.
@@ -345,7 +348,7 @@ def build_shot_breakdown(project: dict, screenplay: dict) -> dict:
                 "lighting": scene.get("lighting", ""),
                 **presence,
                 "shot_framing": direction["name"],
-                "narration": scene.get("narration", ""),
+                "narration": scene.get("narration", "") if shot_index == 1 else "",
                 "dialogues": dialogue_allocations[shot_index - 1],
                 "dialogue_segments": dialogue_allocations[shot_index - 1],
                 "speaking_character_ids": list(dict.fromkeys(
@@ -361,8 +364,8 @@ def build_shot_breakdown(project: dict, screenplay: dict) -> dict:
                 "video_prompt": " ".join(
                     part for part in (base_video_prompt, direction["video"]) if part
                 ),
-                "sound_effects": scene.get("sound_effects", []),
-                "music_direction": scene.get("music_direction", ""),
+                "sound_effects": scene.get("sound_effects", []) if shot_index == 1 else [],
+                "music_direction": scene.get("music_direction", "") if shot_index == 1 else "",
                 "continuity_notes": scene.get("continuity_notes", ""),
             })
             scene_cursor += shot_duration
@@ -384,11 +387,63 @@ def build_shot_breakdown(project: dict, screenplay: dict) -> dict:
     }
 
 
+def _build_ai_directed_breakdown(project: dict, screenplay: dict, plan: dict) -> dict:
+    scenes = {int(scene["scene_number"]): scene for scene in screenplay.get("scenes", [])}
+    shots = []
+    for item in plan["shots"]:
+        scene = scenes[int(item["scene_number"])]
+        dialogue = item.get("dialogue_segments", [])
+        narration = item.get("narration_segments", [])
+        visible = list(item.get("visible_character_ids", []))
+        speakers = list(dict.fromkeys(_character_slug(x.get("speaker", "")) for x in dialogue if x.get("speaker")))
+        scene_speakers = _find_character_ids(" ".join(x.get("speaker", "") for x in scene.get("dialogues", [])), screenplay.get("characters", []))
+        referenced = _find_character_ids(" ".join((scene.get("visual_description", ""), scene.get("character_actions", ""), scene.get("narration", ""), scene.get("continuity_notes", ""))), screenplay.get("characters", []))
+        shots.append({
+            "shot_number": item["shot_number"], "scene_number": item["scene_number"],
+            "shot_in_scene": item["shot_in_scene"], "title": f'{scene.get("title", "Scene")} — Shot {item["shot_in_scene"]}',
+            "start_seconds": item["start_seconds"], "end_seconds": item["end_seconds"],
+            "duration_seconds": round(item["end_seconds"] - item["start_seconds"], 2),
+            "location": scene.get("location", ""), "time_of_day": scene.get("time_of_day", ""),
+            "visual_description": scene.get("visual_description", ""), "character_actions": item["action"],
+            "camera_angle": item["camera_angle"], "camera_movement": item["camera_movement"],
+            "lighting": scene.get("lighting", ""), "visible_character_ids": visible,
+            "speaking_character_ids": speakers, "scene_speaking_character_ids": scene_speakers,
+            "referenced_character_ids": referenced, "character_ids": visible,
+            "shot_framing": item["shot_framing"], "dramatic_purpose": item["dramatic_purpose"],
+            "composition": item["composition"], "narration": " ".join(x["text"] for x in narration),
+            "narration_segments": narration, "dialogues": dialogue, "dialogue_segments": dialogue,
+            "dialogue_scope": "AI-directed; estimated timing pending audio alignment",
+            "scene_dialogue_count": len(scene.get("dialogues", [])),
+            "image_prompt": item["image_prompt"], "video_prompt": item["video_prompt"],
+            "sound_effects": scene.get("sound_effects", []) if item["shot_in_scene"] == 1 else [],
+            "music_direction": scene.get("music_direction", "") if item["shot_in_scene"] == 1 else "",
+            "scene_audio_scope": "scene-level; attached to first shot only",
+            "continuity_notes": "IN: " + item.get("continuity_in", "") + " OUT: " + item.get("continuity_out", ""),
+        })
+    return {
+        "project_id": project["id"], "project_title": project["title"],
+        "total_duration_seconds": int(project["duration_seconds"]),
+        "scene_count": len(scenes), "shot_count": len(shots), "shots": shots,
+        "status": "ai_directed_validated", "planning_engine": "director_engine_v3",
+        "timing_accuracy": "estimated until generated audio is aligned",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
 def create_shot_breakdown(project: dict) -> dict:
     record = retrieve_screenplay(project["id"])
     if not record:
         raise ValueError("Generate a screenplay before creating a shot breakdown.")
-    breakdown = build_shot_breakdown(project, record["screenplay"])
+    screenplay = record["screenplay"]
+    try:
+        plan = generate_director_plan(project, screenplay)
+        breakdown = _build_ai_directed_breakdown(project, screenplay, plan)
+    except DirectorProviderError as exc:
+        logger.warning("AI director unavailable; using deterministic fallback: %s", exc)
+        breakdown = build_shot_breakdown(project, screenplay)
+        breakdown["status"] = "deterministic_fallback"
+        breakdown["planning_engine"] = "director_engine_v2_fallback"
+        breakdown["fallback_reason"] = str(exc)
     with get_connection() as connection:
         connection.execute(
             """
