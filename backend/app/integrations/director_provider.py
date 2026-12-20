@@ -3,6 +3,7 @@ import os
 import random
 import time
 import logging
+import re
 
 from dotenv import load_dotenv
 from google import genai
