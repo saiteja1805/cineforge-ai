@@ -236,7 +236,7 @@ def _shot_direction(scene: dict, shot_index: int, shot_count: int, characters: l
 
 
 def _allocate_dialogues(scene: dict, shot_windows: list[tuple[int, int]]) -> list[list[dict]]:
-    """Allocate scene dialogue to shot windows with estimated, explicitly approximate timing."""
+    """Assign each dialogue line to one shot with approximate, non-duplicated timing."""
     lines = scene.get("dialogues") or []
     allocations = [[] for _ in shot_windows]
     if not lines or not shot_windows:
@@ -250,20 +250,28 @@ def _allocate_dialogues(scene: dict, shot_windows: list[tuple[int, int]]) -> lis
         start = total_duration * cursor / total_weight
         end = total_duration * (cursor + weight) / total_weight
         cursor += weight
-        for shot_index, (shot_start, shot_end) in enumerate(shot_windows):
-            local_start = max(start, shot_start - shot_windows[0][0])
-            local_end = min(end, shot_end - shot_windows[0][0])
-            if local_end <= local_start:
-                continue
-            allocations[shot_index].append({
-                "line_id": f"scene-{scene.get('scene_number', 0)}-line-{line_index}",
-                "speaker": line.get("speaker", ""),
-                "text": line.get("text", ""),
-                "emotion": line.get("emotion", ""),
-                "start_seconds": round(local_start - (shot_start - shot_windows[0][0]), 2),
-                "end_seconds": round(local_end - (shot_start - shot_windows[0][0]), 2),
-                "timing_type": "estimated; requires voice/audio alignment",
-            })
+        midpoint = (start + end) / 2
+        shot_index = next(
+            (index for index, (shot_start, shot_end) in enumerate(shot_windows)
+             if shot_start - shot_windows[0][0] <= midpoint < shot_end - shot_windows[0][0]),
+            len(shot_windows) - 1,
+        )
+        shot_start, shot_end = shot_windows[shot_index]
+        offset = shot_start - shot_windows[0][0]
+        local_start = max(0.0, start - offset)
+        local_end = min(float(shot_end - shot_start), end - offset)
+        if local_end <= local_start:
+            local_start = max(0.0, min(float(shot_end - shot_start - 0.25), local_start))
+            local_end = min(float(shot_end - shot_start), local_start + 0.25)
+        allocations[shot_index].append({
+            "line_id": f"scene-{scene.get('scene_number', 0)}-line-{line_index}",
+            "speaker": line.get("speaker", ""),
+            "text": line.get("text", ""),
+            "emotion": line.get("emotion", ""),
+            "start_seconds": round(local_start, 2),
+            "end_seconds": round(local_end, 2),
+            "timing_type": "estimated; requires voice/audio alignment",
+        })
     return allocations
 
 
