@@ -72,7 +72,7 @@ Return JSON only.
                 last_error = DirectorProviderError("Director plan validation failed: " + " | ".join(issues[:12]))
                 if attempt < MAX_ATTEMPTS - 1:
                     prompt += (
-                        "\\n\\nREVISION REQUIRED — VALIDATOR FEEDBACK. Return the complete corrected JSON plan, not a patch. "
+                        "\n\nREVISION REQUIRED — VALIDATOR FEEDBACK. Return the complete corrected JSON plan, not a patch. "
                         "Fix every listed issue in the relevant structured fields (especially composition, character_actions, video_prompt, continuity_in and continuity_out). "
                         "For two-character blocking, put each character's name, distinct screen position and depth plane, separation/near-far relationship, relative scale and eyeline target directly in composition. "
                         "For rear-view shots, remove every instruction to turn, rotate, look back or face the camera; keep the character back-facing throughout and move the camera only behind them. "

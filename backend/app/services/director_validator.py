@@ -183,7 +183,7 @@ def validate_director_plan(plan: dict, screenplay: dict, expected_duration: int,
             has_eyelines = len(re.findall(eyeline_terms, composition)) >= 2
             if not (has_named_positions and has_distance_scale and has_eyelines):
                 errors.append(
-                    f"Shot {index} needs named screen positions and depth planes for Neil and Tara, "
+                    f"Shot {index} needs explicit two-character positions and relative scale/distance, including named screen positions and depth planes for Neil and Tara, "
                     "their relative distance/scale, and both eyeline directions in composition."
                 )
         for segment in shot.get("dialogue_segments") or []:
