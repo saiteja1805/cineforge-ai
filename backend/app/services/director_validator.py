@@ -144,8 +144,20 @@ def validate_director_plan(plan: dict, screenplay: dict, expected_duration: int,
         if cord_is_severed and re.search(r"\b(cord|wire|cable)\b", shot_text):
             if not re.search(r"\b(severed|cut|disconnected|unplugged)\b", shot_text):
                 errors.append(f"Shot {index} loses the established severed/disconnected cord state.")
-            if re.search(r"\b(clutching|holding|gripping|touching|picking\s+up|lifting|handling|manipulating)\s+(the\s+)?(phone\s+)?(severed\s+|disconnected\s+)?cord\b", shot_text):
-                errors.append(f"Shot {index} confuses the disconnected cord with the receiver.")
+            handling_patterns = (
+                r"\b(?:clutches?|clutching|holds?|holding|grips?|gripping|touches?|touching|"
+                r"picks?\s+up|picking\s+up|lifts?|lifting|handles?|handling|manipulates?|manipulating|"
+                r"pulls?|pulling|tugs?|tugging|wraps?|wrapping)\b[^.!?;]{0,45}\b(?:cord|wire|cable)\b",
+                r"\b(?:cord|wire|cable)\b[^.!?;]{0,35}\b(?:is\s+)?(?:held|gripped|touched|picked\s+up|lifted|handled|pulled|tugged|wrapped)\b",
+            )
+            for pattern in handling_patterns:
+                for handling_match in re.finditer(pattern, shot_text):
+                    prefix = shot_text[max(0, handling_match.start() - 65):handling_match.start()]
+                    if not re.search(r"\b(?:not|never|no|cannot|can't|must not|should not|without)\b[^.!?;]{0,55}$", prefix):
+                        errors.append(f"Shot {index} confuses the disconnected cord with the receiver.")
+                        break
+                if any(error == f"Shot {index} confuses the disconnected cord with the receiver." for error in errors):
+                    break
             # Ignore negated connection statements; only flag affirmative reconnection.
             connection_terms = r"\b(attached|connected|plugged\s+in|reconnected)\b"
             for connection_match in re.finditer(connection_terms, shot_text):
