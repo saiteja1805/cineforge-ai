@@ -35,8 +35,8 @@ DIRECTOR REQUIREMENTS:
 - Use dynamic shot counts based on dramatic beats. Each shot is 1–10 seconds. Times are absolute film seconds; segment times are local to their shot.
 - Every image_prompt is a complete standalone still-frame prompt. Every video_prompt is a complete standalone motion prompt. Never append overrides to a conflicting scene prompt.
 - Maintain character appearance, wardrobe, props, geography, lighting, eyelines, screen direction and state continuity.
-- visible_character_ids includes only people visibly in frame. An off-screen phone speaker is not visible.
-- Allocate every original dialogue line exactly once, preserving exact speaker and wording. Keep each original line intact and assign it to one shot long enough to accommodate it; never clip, split, repeat or invent dialogue. Validation must fail if it cannot fit.
+- visible_character_ids includes only people visibly in frame. Use normalized character IDs: lowercase names with non-alphanumeric runs replaced by hyphens (e.g. Neil becomes neil). An off-screen phone speaker is not visible.
+- Give every timed segment a stable unique line_id. Allocate every original dialogue line exactly once, preserving exact speaker and wording. Keep each original line intact and assign it to one shot long enough to accommodate it; never clip, split, repeat or invent dialogue. Validation must fail if it cannot fit.
 - Allocate each non-empty scene narration exactly once, preserving its exact text. Never repeat narration across shots.
 - Distinguish an active transformation from a completed transformed environment.
 - Respect rear-view constraints: never instruct a back-facing character to turn toward camera.

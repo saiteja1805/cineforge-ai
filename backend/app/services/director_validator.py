@@ -11,6 +11,14 @@ def validate_director_plan(plan: dict, screenplay: dict, expected_duration: int,
         return ["Director returned no shots."]
     cursor = 0.0
     scene_map = {int(s["scene_number"]): s for s in screenplay.get("scenes", [])}
+    scene_order = [int(s["scene_number"]) for s in screenplay.get("scenes", [])]
+    scene_windows = {}
+    scene_cursor = 0.0
+    for scene in screenplay.get("scenes", []):
+        scene_start = scene_cursor
+        scene_cursor += float(scene["duration_seconds"])
+        scene_windows[int(scene["scene_number"])] = (scene_start, scene_cursor)
+    last_scene_index = -1
     valid_characters = {re.sub(r"[^a-z0-9]+", "-", str(c.get("name", "")).casefold()).strip("-") for c in screenplay.get("characters", [])}
     source_dialogue = Counter((int(s["scene_number"]), str(d.get("speaker", "")).strip(), str(d.get("text", "")).strip()) for s in screenplay.get("scenes", []) for d in (s.get("dialogues") or []))
     allocated_dialogue = Counter()
@@ -32,6 +40,14 @@ def validate_director_plan(plan: dict, screenplay: dict, expected_duration: int,
         scene_no = int(shot.get("scene_number", -1))
         if scene_no not in scene_map:
             errors.append(f"Shot {index} references unknown scene {scene_no}.")
+        else:
+            scene_start, scene_end = scene_windows[scene_no]
+            if start < scene_start - 0.02 or end > scene_end + 0.02:
+                errors.append(f"Shot {index} crosses the boundary of scene {scene_no}.")
+            scene_index = scene_order.index(scene_no)
+            if scene_index < last_scene_index:
+                errors.append(f"Shot {index} breaks screenplay scene order.")
+            last_scene_index = scene_index
         for field in ("dramatic_purpose", "shot_framing", "camera_angle", "camera_movement", "action", "composition", "image_prompt", "video_prompt"):
             if not str(shot.get(field, "")).strip():
                 errors.append(f"Shot {index} is missing {field}.")
