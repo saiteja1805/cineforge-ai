@@ -58,7 +58,7 @@ def build_shot_breakdown(project: dict, screenplay: dict) -> dict:
             for name in speaker_names if name.casefold() in character_lookup
         ]
         character_ids = [
-            "".join(
+            "-".join(
                 part for part in "".join(
                     ch.lower() if ch.isalnum() else "-" for ch in character["name"]
                 ).split("-") if part
