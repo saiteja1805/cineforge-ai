@@ -134,3 +134,14 @@ def test_rejects_dialogue_timing_that_is_too_dense():
     screenplay["scenes"][0]["dialogues"][0]["text"] = shot["dialogue_segments"][0]["text"]
     errors = validate_director_plan({"shots": [shot]}, screenplay, 4)
     assert any("too dense for natural delivery" in error for error in errors)
+
+
+
+def test_allows_explicit_instruction_not_to_turn_toward_camera():
+    shot = _shot()
+    shot["camera_angle"] = "Rear view from behind Neil"
+    shot["video_prompt"] = (
+        "Keep Neil back-facing. Do not turn or rotate toward the camera; "
+        "the camera glides forward behind him toward the sunrise."
+    )
+    assert validate_director_plan({"shots": [shot]}, _screenplay(), 4) == []

@@ -160,7 +160,14 @@ def validate_director_plan(plan: dict, screenplay: dict, expected_duration: int,
             r"\blook(?:s|ing)?\s+back\b",
             r"\blook(?:s|ing)?\s+over\s+(?:his|her|their)\s+shoulder\b",
         )
-        if is_rear_view and any(re.search(pattern, rear_view_text) for pattern in rear_view_violations):
+        # Ignore explicit prohibitions such as "do not turn toward camera"; only
+        # reject affirmative instructions that actually break the rear-view lock.
+        affirmative_rear_text = re.sub(
+            r"\\b(?:do not|don't|never|must not|no)\\b[^.!?;]{0,100}",
+            "",
+            rear_view_text,
+        )
+        if is_rear_view and any(re.search(pattern, affirmative_rear_text) for pattern in rear_view_violations):
             errors.append(f"Shot {index} violates its rear-view camera constraint.")
 
         if {"neil", "tara"}.issubset(visible):
