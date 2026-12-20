@@ -84,14 +84,32 @@ Return JSON only.
             if issues:
                 last_error = DirectorProviderError("Director plan validation failed: " + " | ".join(issues[:12]))
                 if attempt < MAX_ATTEMPTS - 1:
+                    shot_specific = []
+                    for issue in issues:
+                        match = re.search(r"Shot (\d+)", issue)
+                        if not match:
+                            continue
+                        shot_no = match.group(1)
+                        if "severed/disconnected cord state" in issue or "confuses the disconnected cord" in issue or "reconnects the established" in issue:
+                            shot_specific.append(
+                                f"SHOT {shot_no} CORD REPAIR: In every relevant shot field, explicitly state that the telephone cord is severed, detached and unplugged. It rests separately and untouched. Neil may hold the handset/receiver only. Remove any description of clutching, holding, glowing, reconnecting, plugging in, pulling or manipulating the cord."
+                            )
+                        if "explicit two-character positions and relative scale/distance" in issue:
+                            shot_specific.append(
+                                f"SHOT {shot_no} BLOCKING REPAIR: Rewrite the composition field itself with named, distinct screen positions and depth planes for Neil and Tara, their approximate separation, relative apparent scale, and BOTH eyelines with directions and targets. Adapt the staging to this shot."
+                            )
+                        if "rear-view camera constraint" in issue:
+                            shot_specific.append(
+                                f"SHOT {shot_no} REAR-VIEW REPAIR: Remove every affirmative instruction for Neil to turn, rotate, look back, look over his shoulder or face camera. Keep his head, shoulders and torso facing away for the entire shot. The camera alone glides forward behind him toward the sunrise. Make action, camera_angle, camera_movement, composition, image_prompt and video_prompt mutually consistent."
+                            )
                     prompt += (
                         "\n\nREVISION REQUIRED — VALIDATOR FEEDBACK. Return the complete corrected JSON plan, not a patch. "
-                        "Fix every listed issue in the relevant structured fields (especially composition, character_actions, video_prompt, continuity_in and continuity_out). "
-                        "For two-character blocking, put each character's name, distinct screen position and depth plane, separation/near-far relationship, relative scale and eyeline target directly in composition. "
-                        "For rear-view shots, remove every instruction to turn, rotate, look back or face the camera; keep the character back-facing throughout and move the camera only behind them. "
-                        "For a severed telephone cord, keep it detached and untouched; a character may hold only the handset/receiver. "
-                        "Do not weaken constraints, change screenplay facts, omit shots, or alter dialogue/narration wording. Validation issues: "
-                        + " | ".join(issues[:12])
+                        "Fix every listed issue in its relevant structured fields. Preserve screenplay facts, exact dialogue and narration, timing coverage, character identity and shot order. "
+                        "For every shot in which the severed telephone cord is visible or relevant, explicitly preserve its detached, unplugged and untouched state; never make the cord glow, move, reconnect or be handled. The handset is a separate object. "
+                        "For any two-character shot, put named screen positions, depth planes, separation, relative scale and both eyeline directions directly in composition. "
+                        "For rear-view shots, keep the character back-facing throughout; only the camera may move forward behind the character. "
+                        + " ".join(shot_specific)
+                        + " VALIDATOR ISSUES: " + " | ".join(issues[:12])
                     )
                     continue
                 break
