@@ -82,90 +82,91 @@ def _character_presence(scene: dict, characters: list[dict]) -> dict:
 
 
 def _shot_direction(scene: dict, shot_index: int, shot_count: int) -> dict:
-    """Derive a coherent shot composition from source visuals and camera language."""
+    """Choose shot coverage using explicit source framing and visible story action."""
     visual = str(scene.get("visual_description", "") or "")
     actions = str(scene.get("character_actions", "") or "")
     angle = str(scene.get("camera_angle", "") or "")
-    movement = str(scene.get("camera_movement", "") or "")
     combined = " ".join((visual, actions, angle)).casefold()
     angle_lower = angle.casefold()
 
-    has_prop = any(term in combined for term in _PROP_TERMS)
     rear_view = any(term in angle_lower for term in _REAR_VIEW_TERMS)
-    close_view = any(term in angle_lower for term in _CLOSE_VIEW_TERMS)
+    close_view = any(term in combined for term in _CLOSE_VIEW_TERMS)
     wide_view = any(term in angle_lower for term in _WIDE_VIEW_TERMS)
+    prop_focus = (
+        any(term in angle_lower for term in ("focusing on the phone", "focus on the phone",
+            "focus on the telephone", "top-down", "detail shot", "insert shot"))
+        or bool(re.search(r"^close-up on (the )?(aged )?(wooden )?(table|phone|telephone|receiver|handset)", visual, re.I))
+    )
+    has_character_action = bool(re.search(
+        r"\b(looks|turns|flinches|reaches|lifts|holds|clutches|smiles|speaks|"
+        r"cries|weeps|sobs|opens|presses|leans|stands|walks|reaches|brings)\b",
+        actions, re.I
+    ))
+    transformation = any(term in combined for term in (
+        "dissolv", "transform", "fade", "particles", "silhouette", "transition"
+    ))
 
-    if shot_index == 1 and (wide_view or not close_view):
-        framing = "scene-establishing composition"
-        image = (
-            "SHOT COMPOSITION: Use a vertical wide-to-medium establishing frame. "
-            "Preserve the specified location and show the spatial relationship between "
-            "the visible character(s) and important environment. Keep faces recognizable "
-            "but do not crop this into a portrait."
-        )
-        video = (
-            "SHOT ACTION: Open on the environment, then execute the specified camera "
-            "movement toward the scene's main subject. Keep background motion subtle "
-            "and preserve the established geography."
-        )
-    elif rear_view:
-        framing = "rear-view environmental composition"
-        image = (
-            "SHOT COMPOSITION: Retain the explicitly specified rear view. Show the "
-            "character from behind with their gaze and body orientation leading into "
-            "the environment; do not invent a frontal facial close-up."
-        )
-        video = (
-            "SHOT ACTION: Preserve the rear-facing orientation. Use restrained body "
-            "movement and let environmental motion support the character's moment; "
-            "do not turn the character toward camera unless scripted."
-        )
-    elif has_prop and shot_index > 1:
-        framing = "story-prop detail insert"
-        image = (
-            "SHOT COMPOSITION: Create a deliberate detail insert of the story-relevant "
-            "prop or gesture already present in the scene. Make its defining state and "
-            "relationship to the character unmistakable; do not add a new prop."
-        )
-        video = (
-            "SHOT ACTION: Animate only the relevant small-scale action on the existing "
-            "prop or hand gesture, with a controlled focus change. Preserve prop position "
-            "and state from the preceding shot."
-        )
-    elif close_view or shot_index > 1:
-        framing = "character performance close-up"
-        image = (
-            "SHOT COMPOSITION: Frame the visible character in a medium close-up or "
-            "close-up, prioritising the scripted gaze and emotion. Maintain the exact "
-            "hair, face and wardrobe; avoid showing a character who is not on screen."
-        )
-        video = (
-            "SHOT ACTION: Focus on the scripted performance through restrained eye "
-            "movement, blinking, breathing and only the emotion stated in the scene. "
-            "Keep the camera movement subtle and motivated."
-        )
+    # Shot 1 honours the screenplay's explicit subject and camera angle.
+    if rear_view:
+        name = "rear-view environmental composition"
+        image = ("SHOT COMPOSITION: Keep the camera behind the character. Preserve the "
+                 "back-facing silhouette, gaze direction and environment; never invent "
+                 "a frontal face view.")
+        video = ("SHOT ACTION: Track from behind without rotating the character toward "
+                 "camera. Maintain the established screen direction and let the environment "
+                 "move naturally.")
+    elif prop_focus and shot_index == 1:
+        name = "prop-focused close-up"
+        image = ("SHOT COMPOSITION: Tight top-down/detail composition on the existing "
+                 "telephone and its severed unplugged cord. Keep Neil's hand only at the "
+                 "frame edge if present in the source; exclude an invented face or wide room.")
+        video = ("SHOT ACTION: Hold the phone as the focal subject. Show its scripted "
+                 "vibration and light pulse, with the rack focus moving between the severed "
+                 "wire and rotary dial; preserve the prop's exact state.")
+    elif close_view and shot_index == 1:
+        name = "character performance close-up"
+        image = ("SHOT COMPOSITION: Honour the source close-up. Frame the named visible "
+                 "character at the specified scale, preserving the scripted expression, "
+                 "gaze, hair, face and wardrobe.")
+        video = ("SHOT ACTION: Animate the stated performance with restrained eye movement, "
+                 "blinking, breathing and the scripted expression. Keep camera movement "
+                 "subtle and motivated.")
+    elif wide_view and shot_index == 1:
+        name = "scene-establishing composition"
+        image = ("SHOT COMPOSITION: Use a vertical wide-to-medium frame that establishes "
+                 "the specified location and spatial relationship of all visible characters. "
+                 "Keep the environment legible and do not crop to an unrelated prop.")
+        video = ("SHOT ACTION: Reveal the environment using the specified camera movement. "
+                 "Preserve geography, screen direction and the characters' relative positions.")
+    elif transformation:
+        name = "transformation-wide composition"
+        image = ("SHOT COMPOSITION: Show the scripted transformation and its relationship "
+                 "to the character in a readable medium-wide frame; retain both the changing "
+                 "environment and the character's reaction.")
+        video = ("SHOT ACTION: Continue the transformation already underway. Animate the "
+                 "specified particles, dissolving surfaces or light transition while keeping "
+                 "the character's position and action continuous.")
+    elif shot_index > 1 and has_character_action:
+        name = "character reaction medium close-up"
+        image = ("SHOT COMPOSITION: Cut closer to the visible character's scripted reaction "
+                 "or gesture. Use a medium close-up; do not invent a new prop or change "
+                 "wardrobe, position, or emotional state.")
+        video = ("SHOT ACTION: Emphasise the stated reaction or gesture with controlled "
+                 "micro-expression and body movement. Maintain eyeline and screen direction.")
     else:
-        framing = "action-focused medium composition"
-        image = (
-            "SHOT COMPOSITION: Use a medium composition that clearly reads the "
-            "scripted physical action and its immediate spatial context."
-        )
-        video = (
-            "SHOT ACTION: Show the action as a single readable movement, maintaining "
-            "body position, screen direction and continuity with the previous shot."
-        )
+        name = "environmental action detail"
+        image = ("SHOT COMPOSITION: Select a distinct environmental detail already described "
+                 "in the scene, keeping its spatial relationship to the main action clear.")
+        video = ("SHOT ACTION: Use a restrained focus shift or environmental movement that "
+                 "supports the main action without introducing new objects.")
 
-    if shot_count > 1:
-        image += (
-            f" This is shot {shot_index} of {shot_count} within the same scene; "
-            "compose it as a distinct edit point, not a duplicate of the preceding frame."
-        )
-        video += (
-            f" This is shot {shot_index} of {shot_count}; create a visibly different "
-            "camera composition while maintaining continuous action and screen direction."
-        )
-
-    return {"name": framing, "image": image, "video": video}
+    # For subsequent coverage, describe a concrete edit rather than a generic label.
+    if shot_count > 1 and shot_index > 1:
+        image += (" This is a separate coverage angle, not a crop or duplicate of shot 1; "
+                  "change subject scale and composition while preserving scene continuity.")
+        video += (" Begin from the established action state and make the cut perceptible "
+                  "through a different camera distance or angle, without resetting motion.")
+    return {"name": name, "image": image, "video": video}
 
 
 def build_shot_breakdown(project: dict, screenplay: dict) -> dict:

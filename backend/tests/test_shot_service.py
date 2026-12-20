@@ -51,7 +51,9 @@ def test_build_shot_breakdown_has_contiguous_exact_timeline_and_character_presen
     assert result["shots"][0]["start_seconds"] == 0
     assert result["shots"][-1]["end_seconds"] == 20
     assert result["shots"][0]["visible_character_ids"] == ["neil"]
-    assert result["shots"][0]["speaking_character_ids"] == ["neil"]
+    assert result["shots"][0]["speaking_character_ids"] == []
+    assert result["shots"][0]["scene_speaking_character_ids"] == ["neil"]
+    assert result["shots"][0]["dialogue_scope"].startswith("scene-level")
     assert result["shots"][0]["character_ids"] == ["neil"]
     for previous, current in zip(result["shots"], result["shots"][1:]):
         assert previous["end_seconds"] == current["start_seconds"]
@@ -65,7 +67,7 @@ def test_split_shots_have_distinct_coherent_prompts():
     assert first["image_prompt"] != second["image_prompt"]
     assert first["video_prompt"] != second["video_prompt"]
     assert "close-up" in first["shot_framing"]
-    assert "prop" in second["shot_framing"]
+    assert "reaction" in second["shot_framing"]
 
 
 def test_character_presence_separates_visible_speaking_and_referenced():
@@ -78,7 +80,8 @@ def test_character_presence_separates_visible_speaking_and_referenced():
     )
     shot = result["shots"][0]
     assert shot["visible_character_ids"] == ["neil"]
-    assert shot["speaking_character_ids"] == ["neil"]
+    assert shot["speaking_character_ids"] == []
+    assert shot["scene_speaking_character_ids"] == ["neil"]
     assert shot["referenced_character_ids"] == ["neil", "tara"]
     assert shot["character_ids"] == ["neil"]
 
@@ -112,10 +115,12 @@ def test_prop_insert_is_grounded_in_scene_content():
     scene = _scene(1, 15)
     scene["visual_description"] = "A rotary telephone vibrates on a wooden desk."
     scene["character_actions"] = "Neil's hand reaches toward the receiver."
+    scene["camera_angle"] = "Top-down detail shot focusing on the phone."
     result = build_shot_breakdown(
         _project(15), {"characters": _characters(), "scenes": [scene]}
     )
-    assert result["shots"][1]["shot_framing"] == "story-prop detail insert"
+    assert result["shots"][0]["shot_framing"] == "prop-focused close-up"
+    assert "reaction" in result["shots"][1]["shot_framing"]
     assert "do not add a new prop" in result["shots"][1]["image_prompt"]
 
 
@@ -135,3 +140,39 @@ def test_rejects_empty_scenes():
         assert "no scenes" in str(exc)
     else:
         raise AssertionError("Expected empty screenplay to fail")
+
+
+
+def test_explicit_closeup_in_visual_description_is_not_misclassified_as_establishing():
+    scene = _scene(1, 15)
+    scene["visual_description"] = "Close-up on the aged wooden table. The unplugged rotary telephone vibrates."
+    scene["camera_angle"] = "Top-down vertical high-angle shot focusing on the illuminated phone."
+    result = build_shot_breakdown(
+        _project(15), {"characters": _characters(), "scenes": [scene]}
+    )
+    assert result["shots"][0]["shot_framing"] == "prop-focused close-up"
+    assert result["shots"][1]["shot_framing"] == "character reaction medium close-up"
+
+
+def test_closeup_character_scene_does_not_get_generic_phone_prop_insert():
+    scene = _scene(1, 15)
+    scene["visual_description"] = "Close-up of Neil's tearful face."
+    scene["character_actions"] = "Neil speaks softly while holding a telephone receiver."
+    scene["camera_angle"] = "Vertical close-up portrait of Neil."
+    result = build_shot_breakdown(
+        _project(15), {"characters": _characters(), "scenes": [scene]}
+    )
+    assert result["shots"][0]["shot_framing"] == "character performance close-up"
+    assert result["shots"][1]["shot_framing"] != "story-prop detail insert"
+
+
+def test_wide_landscape_scene_does_not_get_phone_prop_insert_on_second_shot():
+    scene = _scene(1, 15)
+    scene["visual_description"] = "Wide view of Neil and Tara on a coastal hill above the sea."
+    scene["character_actions"] = "Tara turns toward Neil and smiles."
+    scene["camera_angle"] = "Vertical wide establishing shot."
+    result = build_shot_breakdown(
+        _project(15), {"characters": _characters(), "scenes": [scene]}
+    )
+    assert result["shots"][0]["shot_framing"] == "scene-establishing composition"
+    assert result["shots"][1]["shot_framing"] != "story-prop detail insert"
