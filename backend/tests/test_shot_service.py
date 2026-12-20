@@ -53,7 +53,7 @@ def test_build_shot_breakdown_has_contiguous_exact_timeline_and_character_presen
     assert result["shots"][0]["visible_character_ids"] == ["neil"]
     assert result["shots"][0]["speaking_character_ids"] == ["neil"]
     assert result["shots"][0]["scene_speaking_character_ids"] == ["neil"]
-    assert result["shots"][0]["dialogue_scope"].startswith("scene-level")
+    assert result["shots"][0]["dialogue_scope"].startswith("shot-level")
     assert result["shots"][0]["character_ids"] == ["neil"]
     for previous, current in zip(result["shots"], result["shots"][1:]):
         assert previous["end_seconds"] == current["start_seconds"]
