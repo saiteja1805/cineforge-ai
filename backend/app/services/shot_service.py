@@ -414,10 +414,14 @@ def _build_ai_directed_breakdown(project: dict, screenplay: dict, plan: dict) ->
             "narration_segments": narration, "dialogues": dialogue, "dialogue_segments": dialogue,
             "dialogue_scope": "AI-directed; estimated timing pending audio alignment",
             "scene_dialogue_count": len(scene.get("dialogues", [])),
+            "shot_dialogue_count": len(dialogue),
+            "scene_narration_count": 1 if str(scene.get("narration", "")).strip() else 0,
             "image_prompt": item["image_prompt"], "video_prompt": item["video_prompt"],
             "sound_effects": scene.get("sound_effects", []) if item["shot_in_scene"] == 1 else [],
             "music_direction": scene.get("music_direction", "") if item["shot_in_scene"] == 1 else "",
             "scene_audio_scope": "scene-level; attached to first shot only",
+            "shot_dialogue_count": len(dialogue),
+            "scene_narration_count": 1 if str(scene.get("narration", "")).strip() else 0,
             "continuity_notes": "IN: " + item.get("continuity_in", "") + " OUT: " + item.get("continuity_out", ""),
         })
     return {

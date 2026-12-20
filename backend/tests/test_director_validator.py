@@ -5,8 +5,7 @@ def _screenplay():
     return {
         "characters": [{"name": "Neil"}],
         "scenes": [{
-            "scene_number": 1,
-            "duration_seconds": 4,
+            "scene_number": 1, "duration_seconds": 4,
             "narration": "A memory returns.",
             "dialogues": [{"speaker": "Neil", "text": "Hello?", "emotion": "uncertain"}],
         }],
@@ -31,7 +30,8 @@ def _shot():
             "line_id": "s1n1", "speaker": "", "text": "A memory returns.",
             "emotion": "", "start_seconds": 0, "end_seconds": 1,
         }],
-        "continuity_in": "Night, rain outside.", "continuity_out": "Neil remains seated.",
+        "continuity_in": "Night, rain outside.",
+        "continuity_out": "Neil remains seated.",
     }
 
 
@@ -67,3 +67,24 @@ def test_rejects_unknown_visible_character_and_segment_outside_shot():
     errors = validate_director_plan({"shots": [shot]}, _screenplay(), 4)
     assert any("unknown visible characters" in error for error in errors)
     assert any("out-of-bounds dialogue" in error for error in errors)
+
+
+def test_rejects_unknown_dialogue_speaker():
+    shot = _shot()
+    shot["dialogue_segments"][0]["speaker"] = "Tara"
+    errors = validate_director_plan({"shots": [shot]}, _screenplay(), 4)
+    assert any("unknown dialogue speaker" in error for error in errors)
+
+
+def test_rejects_duplicate_line_id():
+    shot = _shot()
+    shot["narration_segments"][0]["line_id"] = "s1d1"
+    errors = validate_director_plan({"shots": [shot]}, _screenplay(), 4)
+    assert any("duplicates timed segment line_id" in error for error in errors)
+
+
+def test_rejects_nonsequential_shot_in_scene():
+    shot = _shot()
+    shot["shot_in_scene"] = 2
+    errors = validate_director_plan({"shots": [shot]}, _screenplay(), 4)
+    assert any("shot_in_scene values are not sequential" in error for error in errors)
