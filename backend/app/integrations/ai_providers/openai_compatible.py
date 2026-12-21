@@ -22,7 +22,7 @@ class OpenAICompatibleProvider:
             "model": config.model,
             "messages": [
                 {"role": "system", "content": "Return only valid JSON matching the requested schema. Do not include markdown."},
-                {"role": "user", "content": prompt + "\\n\\nJSON schema:\\n" + json.dumps(schema, ensure_ascii=False)},
+                {"role": "user", "content": f"{prompt}\n\nJSON schema:\n{json.dumps(schema, ensure_ascii=False)}"},
             ],
             "response_format": {"type": "json_object"},
         }
