@@ -17,12 +17,14 @@ class GeminiProvider:
     ) -> GenerationResult:
         client = genai.Client(api_key=config.api_key)
         options = dict(generation_options or {})
-        response = client.interactions.create(
-            model=config.model,
-            input=prompt,
-            generation_config=options or None,
-            response_format={"type": "text", "mime_type": "application/json", "schema": schema},
-        )
+        request = {
+            "model": config.model,
+            "input": prompt,
+            "response_format": {"type": "text", "mime_type": "application/json", "schema": schema},
+        }
+        if options:
+            request["generation_config"] = options
+        response = client.interactions.create(**request)
         output = getattr(response, "output_text", None)
         if not output:
             raise RuntimeError(f"{config.provider}/{config.model} returned an empty response.")
