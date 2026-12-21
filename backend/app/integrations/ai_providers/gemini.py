@@ -25,7 +25,10 @@ class GeminiProvider:
         if options:
             request["generation_config"] = options
         response = client.interactions.create(**request)
-        output = getattr(response, "output_text", None)
-        if not output:
+
+        # Prefer the Interactions response text field, with compatibility for
+        # SDK versions that expose the output_text convenience property.
+        output = getattr(response, "text", None) or getattr(response, "output_text", None)
+        if not isinstance(output, str) or not output.strip():
             raise RuntimeError(f"{config.provider}/{config.model} returned an empty response.")
         return GenerationResult(text=output, provider=config.provider, model=config.model)
