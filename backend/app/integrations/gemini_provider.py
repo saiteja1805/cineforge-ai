@@ -13,8 +13,6 @@ load_dotenv()
 
 logger = logging.getLogger(__name__)
 
-MODEL_NAME = os.getenv("SCREENPLAY_MODEL", os.getenv("GEMINI_MODEL", "gemini-3.8-flash"))
-
 MAX_ATTEMPTS = 3
 
 
