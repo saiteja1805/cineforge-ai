@@ -3,14 +3,13 @@ import json
 from datetime import datetime, timezone
 
 from app.database import get_connection
-from app.integrations.gemini_provider import (
-    generate_screenplay,
-    MODEL_NAME,
-)
+from app.integrations.gemini_provider import generate_screenplay
+from app.integrations.ai_providers.registry import get_model_label
 
 
 def create_screenplay(project: dict):
     screenplay = generate_screenplay(project)
+    model_label = get_model_label("screenplay")
 
     screenplay_data = screenplay.model_dump(mode="json")
     created_at = datetime.now(timezone.utc).isoformat()
@@ -34,7 +33,7 @@ def create_screenplay(project: dict):
             (
                 project["id"],
                 json.dumps(screenplay_data),
-                MODEL_NAME,
+                model_label,
                 created_at,
             )
         )
@@ -42,7 +41,7 @@ def create_screenplay(project: dict):
     return {
         "project_id": project["id"],
         "status": "completed",
-        "model": MODEL_NAME,
+        "model": model_label,
         "created_at": created_at,
         "screenplay": screenplay_data,
     }
