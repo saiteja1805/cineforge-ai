@@ -5,19 +5,15 @@ import random
 import logging
 
 from dotenv import load_dotenv
-from google import genai
-from google.genai import errors
 
 from app.schemas.screenplay import Screenplay
+from app.integrations.ai_providers.registry import get_provider
 
 load_dotenv()
 
 logger = logging.getLogger(__name__)
 
-MODEL_NAME = os.getenv(
-    "GEMINI_MODEL",
-    "gemini-3.8-flash"
-)
+MODEL_NAME = os.getenv("SCREENPLAY_MODEL", os.getenv("GEMINI_MODEL", "gemini-3.8-flash"))
 
 MAX_ATTEMPTS = 3
 
@@ -26,59 +22,24 @@ class GeminiProviderError(Exception):
     pass
 
 
-def create_interaction_with_retry(client, prompt):
-
+def create_interaction_with_retry(prompt, schema):
+    last_error = None
     for attempt in range(MAX_ATTEMPTS):
-
         try:
-            return client.interactions.create(
-                model=MODEL_NAME,
-                input=prompt,
-                response_format={
-                    "type": "text",
-                    "mime_type": "application/json",
-                    "schema": Screenplay.model_json_schema()
-                }
-            )
-
-        except errors.APIError as exc:
-
-            retryable_codes = {
-                408, 429, 500, 502, 503, 504
-            }
-
-            if exc.code not in retryable_codes:
-                raise
-
+            provider, config = get_provider("screenplay")
+            return provider.generate_json(prompt=prompt, schema=schema, config=config)
+        except Exception as exc:
+            last_error = exc
             if attempt == MAX_ATTEMPTS - 1:
-                raise
-
-            delay = (
-                2 ** (attempt + 1)
-                + random.uniform(0, 1)
-            )
-
-            logger.warning(
-                "Gemini API error %s. Retry %s/%s in %.2f seconds.",
-                exc.code,
-                attempt + 1,
-                MAX_ATTEMPTS - 1,
-                delay
-            )
-
+                break
+            delay = 2 ** (attempt + 1) + random.uniform(0, 1)
+            logger.warning("Screenplay provider failed (%s); retry %s/%s in %.2fs.",
+                           type(exc).__name__, attempt + 1, MAX_ATTEMPTS - 1, delay)
             time.sleep(delay)
+    raise GeminiProviderError(f"Screenplay generation failed: {last_error}") from last_error
 
 
 def generate_screenplay(project: dict) -> Screenplay:
-
-    api_key = os.getenv("GEMINI_API_KEY")
-
-    if not api_key:
-        raise GeminiProviderError(
-            "GEMINI_API_KEY is not configured."
-        )
-
-    client = genai.Client(api_key=api_key)
 
     scene_count = min(
         12,
@@ -149,11 +110,11 @@ Do not include markdown or commentary outside the schema.
     try:
 
         interaction = create_interaction_with_retry(
-            client,
-            prompt
+            prompt,
+            Screenplay.model_json_schema(),
         )
 
-        if not interaction or not interaction.output_text:
+        if not interaction or not interaction.text:
             raise GeminiProviderError(
                 "The model returned an empty response."
             )
