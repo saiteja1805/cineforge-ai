@@ -120,7 +120,7 @@ Do not include markdown or commentary outside the schema.
             )
 
         screenplay = Screenplay.model_validate_json(
-            interaction.output_text
+            interaction.text
         )
 
         if len(screenplay.scenes) != scene_count:
