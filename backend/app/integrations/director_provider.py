@@ -6,11 +6,10 @@ import logging
 import re
 
 from dotenv import load_dotenv
-from google import genai
-from google.genai import errors
 
 from app.schemas.director import DirectorPlan
 from app.services.director_validator import validate_director_plan
+from app.integrations.ai_providers.registry import get_provider, ModelConfigurationError
 
 load_dotenv()
 logger = logging.getLogger(__name__)
@@ -22,24 +21,20 @@ class DirectorProviderError(Exception):
 
 
 def generate_director_plan(project: dict, screenplay: dict) -> dict:
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not api_key:
-        raise DirectorProviderError("GEMINI_API_KEY is not configured; deterministic fallback is required.")
-    model_name = os.getenv("GEMINI_MODEL", "gemini-helium").strip()
+    try:
+        provider, config = get_provider("director")
+    except ModelConfigurationError as exc:
+        raise DirectorProviderError(str(exc)) from exc
+
     thinking_level = os.getenv("GEMINI_THINKING_LEVEL", "high").strip().lower()
     allowed_thinking_levels = {"minimal", "low", "medium", "high", "xhigh"}
-    if thinking_level not in allowed_thinking_levels:
+    if config.provider == "gemini" and thinking_level not in allowed_thinking_levels:
         raise DirectorProviderError(
             f"Invalid GEMINI_THINKING_LEVEL: {thinking_level}. "
             f"Choose one of: {', '.join(sorted(allowed_thinking_levels))}."
         )
 
-    logger.info(
-        "Director model selected: %s (thinking_level=%s)",
-        model_name,
-        thinking_level,
-    )
-    client = genai.Client(api_key=api_key)
+    logger.info("Director model selected: %s/%s", config.provider, config.model)
     prompt = f"""
 You are a supervising animation film director and shot designer. Return a complete JSON shot plan matching the supplied schema.
 PROJECT: {json.dumps(project, ensure_ascii=False)}
@@ -72,15 +67,16 @@ Return JSON only.
     last_error = None
     for attempt in range(MAX_ATTEMPTS):
         try:
-            response = client.interactions.create(
-                model=model_name,
-                input=prompt,
-                generation_config={"thinking_level": thinking_level},
-                response_format={"type": "text", "mime_type": "application/json", "schema": DirectorPlan.model_json_schema()},
+            generation_options = {"thinking_level": thinking_level} if config.provider == "gemini" else None
+            response = provider.generate_json(
+                prompt=prompt,
+                schema=DirectorPlan.model_json_schema(),
+                config=config,
+                generation_options=generation_options,
             )
-            if not response or not response.output_text:
-                raise DirectorProviderError("Gemini returned an empty director plan.")
-            plan = DirectorPlan.model_validate_json(response.output_text).model_dump()
+            if not response or not response.text:
+                raise DirectorProviderError(f"{config.provider}/{config.model} returned an empty director plan.")
+            plan = DirectorPlan.model_validate_json(response.text).model_dump()
             issues = validate_director_plan(plan, screenplay, int(project["duration_seconds"]))
             if issues:
                 last_error = DirectorProviderError("Director plan validation failed: " + " | ".join(issues[:12]))
@@ -115,13 +111,6 @@ Return JSON only.
                     continue
                 break
             return plan
-        except errors.APIError as exc:
-            last_error = exc
-            if exc.code not in {408, 429, 500, 502, 503, 504} or attempt == MAX_ATTEMPTS - 1:
-                break
-            delay = 2 ** (attempt + 1) + random.uniform(0, 1)
-            logger.warning("Gemini director API error %s; retrying in %.2fs.", exc.code, delay)
-            time.sleep(delay)
         except Exception as exc:
             last_error = exc
             if attempt < MAX_ATTEMPTS - 1:
